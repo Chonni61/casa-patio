@@ -99,7 +99,7 @@ const eyeT=new T.WebGLRenderTarget(1,1,{...HF,depthBuffer:false}),eyeM=shader('u
 let n=0,stopAt=0,calmDone=false,lastF=0;const WARM=lamps.map(l=>l.color.clone());
 function show(){eyeM.uniforms.t.value=live.texture;eyeM.uniforms.a.value=snapEye?1:.07;snapEye=false;pass(eyeM,eyeT,false);film.uniforms.eye.value=eyeT.texture;const t=clamp((n-CYCLE)/(CYCLE*.8),0,1),src=n>=CYCLE?sum:live;
   blurM.uniforms.t.value=src.texture;blurM.uniforms.k.value=n>=CYCLE?1/n:1;blurM.uniforms.cut.value=1.1;blurM.uniforms.d.value.set(1.6/glowA.width,0);pass(blurM,glowA);blurM.uniforms.t.value=glowA.texture;blurM.uniforms.k.value=1;blurM.uniforms.cut.value=0;blurM.uniforms.d.value.set(0,1.6/glowA.height);pass(blurM,glowB);
-  const u=film.uniforms;u.a.value=live.texture;u.b.value=sum.texture;u.g.value=glowB.texture;u.n.value=Math.max(1,n);u.mixB.value=t*t*(3-2*t);u.ex.value=1;u.key.value=base.d?.17:.135;u.asp.value=cam.aspect;u.sat.value=base.d?.88:.82;pass(film,null)}
+  const u=film.uniforms;u.a.value=live.texture;u.b.value=sum.texture;u.g.value=glowB.texture;u.n.value=Math.max(1,n);u.mixB.value=t*t*(3-2*t);u.ex.value=1;u.key.value=(base.d?.17:.135)*(orbit?base.d?5:2.2:1);u.asp.value=cam.aspect;u.sat.value=base.d?.88:.82;pass(film,null)}
 function liveFrame(){const nr=orbit?Math.max(.1,O.d*.12):.04;if(cam.near!==nr){cam.near=nr;cam.updateProjectionMatrix()}calm();cam.clearViewOffset();FL.uJit.value.set(.1,.35);floorMirror();R.setRenderTarget(live);R.render(scene,cam);n=0;calmDone=false;stopAt=performance.now();show()}
 function better(){ /* one more averaged pass */
   if(!calmDone){calmDone=true;if(!orbit&&(!cubeAt||cubeAt.distanceTo(cam.position)>.5))probe();R.setRenderTarget(sum);R.setClearColor(0,0);R.clear()}
