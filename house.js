@@ -275,7 +275,7 @@ item('sconce','Glass wall lamp','wall',4.345,2.52,2.3,Rw,()=>{cyl(.05,.05,.02,BR
 item('pcab','Small cabinet','floor',4.14,0,2.68,Rw,()=>drawerChest(.46,.38,.92,WOOD));item('pcab1','Books and carved scroll','top',-.14,.92,0,0,()=>{books(6,['#6d3040','#3a2a30','#7b3445','#cfc4a8','#54283a'])();ring(.05,.018,STONE,.3,.07,0);box(.09,.05,.09,STONE,.3)},{on:'pcab'});
 item('carvP','Carved panel','wall',4.345,2.55,1.25,Rw,()=>carve(1.5,.3,STONE));
 // yellow room
-pic('villa','Villa Molière sign','villa',.4,.33,5.45,2.3,3.205,0);pic('pulp','Pulp Fiction poster','pulp',.55,.82,5.45,1.3,3.205,0,picture,BLACK);item('oval4','Oval mirror','wall',6.05,1.85,3.205,0,oval(.36,.5,BLACK,.05));
+pic('pulp','Pulp Fiction poster','pulp',.55,.82,5.45,1.3,3.205,0,picture,BLACK);item('oval4','Oval mirror','wall',6.05,1.85,3.205,0,oval(.36,.5,BLACK,.05));
 item('bdoor','Black panelled door','wall',6.395,1.22,4,Rw,()=>{box(1.2,2.44,.04,DARK,0,-1.22,.02);for(const s of[-1,1]){box(.52,2.36,.05,BLACK,s*.27,-1.2,.03);box(.36,1,.075,BLACK,s*.27,.02,.03);box(.36,.9,.075,BLACK,s*.27,-1.08,.03)}ball(.025,SILVER,.04,-.15,.09)});
 [0,1].forEach(i=>item('td'+i,'Timber and glass door, turn it to open or close','floor',i?4.4:4.4,0,i?4.95:6.38,i?-.75:PI/2,()=>{glazed(.7,2.8,2,5,.75,BROWN);rod([.62,1.9,.05],[.62,1.15,.05],.004,CLOTH);ball(.02,CLOTH,.62,1.15,.05);folded([[.026,-.13],[.018,-.03],[.008,0]],CLOTH,9,.15,.62,1.14,.05)},{proto:'td'}));
 // entrance
