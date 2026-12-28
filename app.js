@@ -1,10 +1,11 @@
 /* Camera, moving objects, undo, lights and saving. The house itself is in house.js. */
 {
 const $=i=>document.getElementById(i),canvas=$('c'),KEY='villa3d-1';
+for(const[m,h]of[[RED,'a44a35'],[OLIVE,'8a7636']])m.userData.hex=h;
 const R=new T.WebGLRenderer({canvas,antialias:true});
 R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.shadowMap.autoUpdate=false;
 const cam=new T.PerspectiveCamera(62,1,.04,70);
-let S={set:'b',light:'day'},saved=null;
+let S={set:'a',light:'day'},saved=null;
 try{saved=JSON.parse(localStorage.getItem(KEY));if(saved&&saved.S)Object.assign(S,saved.S)}catch(e){}
 let mode='look',sel=null,dirty=true;const redraw=()=>{dirty=true},reshade=()=>{R.shadowMap.needsUpdate=true;dirty=true};
 
@@ -28,7 +29,7 @@ function aim(){
   if(orbit){cam.fov=38;const c=Math.cos(O.pitch);cam.position.set(O.t.x+O.d*c*Math.sin(O.yaw),O.t.y+O.d*Math.sin(O.pitch),O.t.z+O.d*c*Math.cos(O.yaw));cam.up.set(0,1,0);cam.lookAt(O.t)}
   else{cam.fov=W.fov;cam.position.set(W.x,1.55,W.z);cam.rotation.set(W.pitch,W.yaw,0,'YXZ')}
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
-  for(const a of arch)a.g.visible=!orbit||cam.position.clone().sub(a.p).dot(a.n)>0;
+  for(const a of arch)a.g.visible=!a.gone&&(!orbit||cam.position.clone().sub(a.p).dot(a.n)>0);
   for(const c of scene.children)if(c.material===LEAVES)c.visible=!orbit;
   const n=V(),p=V();for(const it of items)if(it.kind==='wall'&&!it.gone){n.set(0,0,1).transformDirection(it.g.matrixWorld);it.g.visible=!orbit||cam.position.clone().sub(it.g.getWorldPosition(p)).dot(n)>0}else if(it.kind==='ceil')it.g.visible=!it.gone&&!orbit;
   redraw()}
@@ -37,7 +38,15 @@ function go(k){select(null);tw=null;const a=canvas.clientWidth/canvas.clientHeig
   else{const s=spots[k],was=orbit;orbit=false;const to={x:s[0],z:s[1],yaw:s[2],pitch:s[3],fov:Math.min(86,s[4]*(a<1?1.25:1))};
     if(was||still){Object.assign(W,to);aim()}else{const f={...W},t0=performance.now();let dy=(to.yaw-f.yaw)%(2*PI);if(dy>PI)dy-=2*PI;if(dy<-PI)dy+=2*PI;tw=n=>{let u=clamp((n-t0)/900,0,1);u=u*u*(3-2*u);for(const q of['x','z','pitch','fov'])W[q]=f[q]+(to[q]-f[q])*u;W.yaw=f.yaw+dy*u;aim();if(u===1)tw=null}}}
   $('go').value=k}
-const inRoom=(x,z)=>{const m=.22;for(const r of Object.values(rooms))if(x>r[0]+(r===rooms.yellow||r===rooms.hall?-.3:m)&&x<r[1]-m&&z>r[2]+m&&z<r[3]-m)return !(x>4.2&&x<6.05&&Math.abs(z-6.5)<.25);return doorways.some(d=>x>=d[0]-.1&&x<=d[1]+.1&&z>d[2]+.18&&z<d[3]-.18)||doorways.some(d=>x>d[0]+.18&&x<d[1]-.18&&z>=d[2]-.1&&z<=d[3]+.1)};
+/* you can stand on any floor, but not inside a wall that is still there */
+const loc=V(),near=(v,s,m)=>s.some(([a,b])=>v>a-m&&v<b+m);
+const inRoom=(x,z)=>{
+  let ok=Object.values(rooms).some(r=>x>r[0]-.16&&x<r[1]+.16&&z>r[2]-.16&&z<r[3]+.16);
+  for(const i of items)if(i.def&&!i.gone){if(i.def.t==='floor'){i.g.worldToLocal(loc.set(x,0,z));ok=ok||Math.abs(loc.x)<i.def.w/2&&Math.abs(loc.z)<i.def.d/2}}
+  if(!ok)return false;
+  for(const w of arch)if(!w.gone){const[u,v]=w.axis==='x'?[z,x]:[x,z];if(Math.abs(v-w.c)<.2&&near(u,w.block,.05))return false}
+  for(const i of items)if(i.solid&&!i.gone){i.g.worldToLocal(loc.set(x,0,z));if(Math.abs(loc.z)<.24+(i.def&&i.def.t==='pillar'?i.def.w/2:0)&&near(loc.x,i.solid,.12))return false}
+  return true};
 function step(k,m){tw=null;
   if(k==='in'||k==='out'){zoom(k==='in'?1-m*.6:1+m*.6);return}
   if(orbit){const s=m*2.5,c=Math.cos(O.yaw),n=Math.sin(O.yaw),[r,f]={f:[0,1],b:[0,-1],l:[-1,0],r:[1,0]}[k];O.t.x+=(r*c-f*n)*s;O.t.z+=(-r*n-f*c)*s;aim();return}
@@ -51,71 +60,135 @@ const owner=o=>{while(o&&!o.userData.it)o=o.parent;return o&&o.userData.it};
 const cast=(e,ok)=>{const b=canvas.getBoundingClientRect();mouse.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);ray.setFromCamera(mouse,cam);return ray.intersectObjects(scene.children,true).find(h=>h.object.isMesh&&h.object.material!==BLOB&&h.object.material!==LEAVES&&shown(h.object)&&(!ok||ok(h)))};
 const hint=new T.BoxHelper(new T.Object3D(),0xffd489);hint.material.depthTest=false;hint.material.transparent=true;hint.renderOrder=9;hint.visible=false;scene.add(hint);
 const say=t=>{$('tip').textContent=t};
-function select(it){sel=it;document.body.classList.toggle('sel',!!it);$('edit').hidden=!it;hint.visible=!!it;if(it){$('ename').textContent=it.name;hint.setFromObject(it.g)}redraw()}
-const snap=()=>JSON.stringify(items.map(i=>[i.id,i.g.position.toArray().map(n=>+n.toFixed(3)),i.g.rotation.toArray().slice(0,3).map(n=>+n.toFixed(3)),+i.g.scale.x.toFixed(3),i.gone?1:0,(owner(i.g.parent)||{}).id||0]));
-function restore(j){for(const[id,p,r,s,gone,on]of JSON.parse(j)){const i=byId[id];if(!i)continue;const par=on&&byId[on]?byId[on].g:scene;if(i.g.parent!==par)par.add(i.g);i.g.position.fromArray(p);i.g.rotation.set(...r);i.g.scale.setScalar(s);i.gone=!!gone}refresh()}
+let wallSel=null;
+const PAINT=['#a44a35','#7a1f2b','#d9a441','#8a7636','#54653f','#3f6677','#e9e2d2','#c9b79a','#5a3a28','#221c1a'];
+function select(it,w){sel=it||null;wallSel=w||null;const on=!!(sel||wallSel);document.body.classList.toggle('sel',on);$('edit').hidden=!on;hint.visible=on;if(!on){redraw();return}
+  $('build').hidden=true;press('mode',mode);$('ename').textContent=sel?sel.name:'Wall of the house';hint.setFromObject(sel?sel.g:w.face);
+  const d=sel&&sel.def,l=d&&parts[d.t]&&parts[d.t].lim||{};
+  $('acts').hidden=!sel;$('sm').hidden=$('bg').hidden=!!(d&&d.t!=='copy'&&Object.keys(l).length);
+  for(const k of['w','h','d']){$('row-'+k).hidden=!l[k];if(l[k]){const e=$('s-'+k);e.min=l[k][0];e.max=l[k][1];e.value=d[k];$('o-'+k).textContent=d[k].toFixed(2)+' m'}}
+  $('paint').hidden=!(wallSel||d&&d.c);redraw()}
+/* everything people can change: added things (c), paint, floor and removed walls (r), and where objects are (i) */
+const room={all:null,cols:{},gone:[],floor:'check'};
+const snap=()=>JSON.stringify({c:items.filter(i=>i.def).map(i=>i.def),r:room,i:items.map(i=>[i.id,i.g.position.toArray().map(n=>+n.toFixed(3)),i.g.rotation.toArray().slice(0,3).map(n=>+n.toFixed(3)),+i.g.scale.x.toFixed(3),i.gone?1:0,(owner(i.g.parent)||{}).id||0])});
+function dress(it){const g=it.g,d=it.def,was=cur;for(const k of[...g.children])if(k.isMesh)g.remove(k);
+  cur=new T.Group();parts[d.t].build(d);const n=merge(cur);cur=was;for(const k of[...n.children]){if(it.solid||parts[d.t].solid)k.userData.wall=k.material===mats[[d.c,.85,0,'0'].join()];if(k.material===FLOOR)k.userData.floor=true;g.add(k)}
+  it.solid=parts[d.t].solid&&d.h!==undefined&&parts[d.t].solid(d)}
+function make(d){let it;
+  if(d.t==='copy'){const o=byId[d.of];if(!o||o.def)return;const g=new T.Group();for(const k of o.g.children)if(k.isMesh)g.add(k.clone());it={id:d.id,name:o.name,kind:o.kind,g,set:o.set,gone:false,def:d,solid:o.solid}}
+  else{const p=parts[d.t];it={id:d.id,name:p.name,kind:p.kind||'floor',g:new T.Group(),gone:false,def:d};dress(it)}
+  it.g.userData.it=it;scene.add(it.g);items.push(it);byId[it.id]=it;return it}
+const drop1=it=>{for(const k of[...it.g.children])if(k.userData.it)scene.attach(k);it.g.parent.remove(it.g);items.splice(items.indexOf(it),1);delete byId[it.id]};
+/* a layout can arrive in a link, so check every value before using it */
+const num=(v,a,b,f)=>typeof v==='number'&&isFinite(v)?clamp(v,a,b):f,hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:null;
+const clean=d=>{if(!d||typeof d!=='object'||!/^x\d{1,9}$/.test(d.id))return;if(d.t==='copy')return typeof d.of==='string'&&byId.hasOwnProperty(d.of)?{id:d.id,t:'copy',of:d.of}:undefined;if(!parts.hasOwnProperty(d.t))return;const p=parts[d.t],o={id:d.id,t:d.t};for(const k of['w','h','d'])if(p[k]!==undefined)o[k]=num(d[k],p.lim[k][0],p.lim[k][1],p[k]);if(p.c)o.c=hex(d.c)||p.c;return o};
+function restore(j){let s=typeof j==='string'?JSON.parse(j):j;if(Array.isArray(s))s={i:s};
+  const defs=(s.c||[]).slice(0,400).map(clean).filter(Boolean),keep=new Set(defs.map(d=>d.id));
+  for(const i of items.filter(i=>i.def&&!keep.has(i.id)))drop1(i);
+  for(const d of defs){const i=byId[d.id];if(!i)make(d);else if(JSON.stringify(i.def)!==JSON.stringify(d)){if(i.def.t!==d.t){drop1(i);make(d)}else{i.def=d;if(d.t!=='copy')dress(i)}}}
+  const r=s.r||{};room.all=hex(r.all);room.cols={};for(const w of arch)if(r.cols&&hex(r.cols[w.id]))room.cols[w.id]=r.cols[w.id];room.gone=(Array.isArray(r.gone)?r.gone:[]).filter(n=>Number.isInteger(n));room.floor=floors.hasOwnProperty(r.floor)?r.floor:'check';decorate();
+  for(const i of items)if(i.g.parent!==scene)i.home=i.g.parent,scene.add(i.g);
+  for(const[id,p,q,k,gone,on]of s.i||[]){const i=byId.hasOwnProperty(id)&&byId[id];if(!i)continue;const par=on&&on!==id&&byId.hasOwnProperty(on)?byId[on]:null;let up=par&&par.g;while(up&&up!==i.g)up=up.parent;(par&&!up?par.g:scene).add(i.g);i.home=null;i.g.position.set(...[0,1,2].map(n=>num(p[n],-20,30,0)));i.g.rotation.set(...[0,1,2].map(n=>num(q[n],-7,7,0)));i.g.scale.setScalar(num(k,.1,4,1));i.gone=!!gone}
+  for(const i of items)if(i.home){i.home.add(i.g);i.home=null}
+  refresh()}
+function decorate(){for(const w of arch){w.gone=room.gone.includes(w.wall);w.face.visible=!w.gone;w.mat.color.copy(col(room.cols[w.id]||room.all||'#'+w.base.userData.hex))}
+  RED.color.copy(col(room.all||'#'+RED.userData.hex));for(const f of fixtures)f.g.visible=!room.gone.includes(f.wall);FLOOR.map=floors[room.floor];press('floors',room.floor)}
 const refresh=()=>{for(const i of items)i.g.visible=!i.gone&&(!i.set||i.set===S.set);scene.updateMatrixWorld(true);aim();reshade()};
-const first=snap(),past=[];
+let first;const past=[];
 const store=()=>{$('undo').disabled=!past.length;try{localStorage.setItem(KEY,JSON.stringify({S,items:snap()}))}catch(e){}};
-const act=f=>{const b=snap();f();scene.updateMatrixWorld(true);if(sel)hint.setFromObject(sel.g);if(snap()!==b){past.push(b);if(past.length>80)past.shift();store()}aim();reshade()};
+const act=f=>{const b=snap();f();scene.updateMatrixWorld(true);if(sel)hint.setFromObject(sel.g);refresh();if(snap()!==b){past.push(b);if(past.length>80)past.shift();store()}aim();reshade()};
 const inside=(o,g)=>{while(o){if(o===g)return true;o=o.parent}return false};
 const flat=new T.Plane(),hit=V(),nn=V();
 let drag=null;
 function grab(it,h){drag={it,before:snap(),off:it.g.getWorldPosition(V()).sub(h.point),n:null,y:h.point.y};nn.set(0,0,1).transformDirection(it.g.matrixWorld);drag.n=nn.clone()}
 function slide(e){const it=drag.it,g=it.g;
-  if(it.kind==='wall'){const h=cast(e,h=>h.object.userData.wall&&!inside(h.object,g));if(!h)return;const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);if(Math.abs(n.y)>.3)return;
+  if(it.kind==='wall'){if(g.parent!==scene)scene.attach(g);const h=cast(e,h=>h.object.userData.wall&&!inside(h.object,g));if(!h)return;const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);if(Math.abs(n.y)>.3)return;
     if(n.dot(drag.n)<.9){drag.n.copy(n);drag.off.set(0,0,0);g.rotation.set(0,Math.atan2(n.x,n.z),0)}
-    const gap=.005+(it.id==='miro'?.025:0),o=drag.off.clone();o.addScaledVector(n,-o.dot(n));g.position.copy(h.point).add(o).addScaledVector(n,gap);g.position.y=clamp(g.position.y,.2,H-.1)}
+    const gap=.005+(it.id==='miro'?.025:0),o=drag.off.clone();o.addScaledVector(n,-o.dot(n));g.position.copy(h.point).add(o).addScaledVector(n,gap);g.position.y=clamp(g.position.y,.2,H-.1);const o2=owner(h.object);if(o2&&o2.def)o2.g.attach(g)}
   else if(it.kind==='top'){const h=cast(e,h=>!inside(h.object,g)&&(h.object.userData.floor||(()=>{const o=owner(h.object);return o&&o.kind!=='wall'&&o.kind!=='ceil'&&h.face.normal.clone().transformDirection(h.object.matrixWorld).y>.8})()));if(!h)return;
     const o=owner(h.object),par=o&&(!o.set||o.set===it.set)?o.g:scene;if(g.parent!==par)par.attach(g);g.position.copy(par.worldToLocal(h.point.clone()));if(par!==scene)g.position.y+=.001}
-  else{const b=canvas.getBoundingClientRect();mouse.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);ray.setFromCamera(mouse,cam);flat.set(V(0,1,0),-drag.y);if(!ray.ray.intersectPlane(flat,hit)||hit.distanceTo(cam.position)>40)return;g.position.x=clamp(hit.x+drag.off.x,.1,8.95);g.position.z=clamp(hit.z+drag.off.z,-2.65,11.38)}
+  else{const b=canvas.getBoundingClientRect();mouse.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);ray.setFromCamera(mouse,cam);flat.set(V(0,1,0),-drag.y);if(!ray.ray.intersectPlane(flat,hit)||hit.distanceTo(cam.position)>40)return;g.position.x=clamp(hit.x+drag.off.x,-6,15);g.position.z=clamp(hit.z+drag.off.z,-8,17);if(it.solid)for(const k of['x','z'])g.position[k]=Math.round(g.position[k]*20)/20}
   g.updateMatrixWorld(true);hint.setFromObject(g);reshade()}
 function drop(){const d=drag;drag=null;if(snap()!==d.before){past.push(d.before);store();say('Moved. It stays there in this browser; Undo or Reset brings it back.')}aim();reshade()}
 
 /* ---------- pointer and keys ---------- */
+let pen=null;const line=new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xffd489,transparent:true,opacity:.65}));line.visible=false;scene.add(line);
+const ground=e=>{const b=canvas.getBoundingClientRect();mouse.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);ray.setFromCamera(mouse,cam);flat.set(V(0,1,0),0);const p=V();if(!ray.ray.intersectPlane(flat,p)||p.distanceTo(cam.position)>60)return null;p.x=Math.round(p.x*20)/20;p.z=Math.round(p.z*20)/20;return p};
+const stroke=e=>{const q=ground(e);if(!q)return;let a=Math.atan2(-(q.z-pen.z),q.x-pen.x);a=Math.round(a/(PI/12))*(PI/12);return{a,w:Math.min(11,Math.round(Math.hypot(q.x-pen.x,q.z-pen.z)*20)/20)}};
+function sketch(e){const s=stroke(e);if(!s||s.w<.1)return;line.visible=true;line.scale.set(s.w,.5,.12);line.rotation.y=s.a;line.position.set(pen.x+Math.cos(s.a)*s.w/2,.25,pen.z-Math.sin(s.a)*s.w/2);say('Wall, '+s.w.toFixed(2)+' m long');redraw()}
+function finish(e){const s=e.type==='pointerup'&&stroke(e),p=pen;pen=null;line.visible=false;if(!s||s.w<.3){say('Drag from one end of the wall to the other.');redraw();return}
+  let it;act(()=>{it=make({id:nextId(),t:'wall',w:s.w,h:H,c:room.all||parts.wall.c});it.g.position.set(p.x+Math.cos(s.a)*s.w/2,0,p.z-Math.sin(s.a)*s.w/2);it.g.rotation.y=s.a});say('Wall added, '+s.w.toFixed(2)+' m. Draw another, or press Move things to adjust it.')}
+const nextId=()=>{let n=1;while(byId['x'+n])n++;return'x'+n};
 const pts=new Map();let moved=0,pinch=0,mid=null,downHit=null;
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});tw=null;
-  if(pts.size===1){moved=0;downHit=cast(e);if(mode==='move'&&e.button===0&&downHit){const it=owner(downHit.object);if(it){select(it);grab(it,downHit)}}}
-  else{if(drag)drop();pinch=0;mid=null}});
+  if(pts.size===1){moved=0;if(mode==='draw'&&e.button===0){pen=ground(e);return}downHit=cast(e);if(mode==='move'&&e.button===0&&downHit){const it=owner(downHit.object);if(it){select(it);grab(it,downHit)}}}
+  else{if(pen){pen=null;line.visible=false}if(drag)drop();pinch=0;mid=null}});
 canvas.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
   if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y),m=[(a.x+b.x)/2,(a.y+b.y)/2];if(pinch)zoom(pinch/d);if(mid&&orbit)pan(m[0]-mid[0],m[1]-mid[1]);pinch=d;mid=m;return}
+  if(pen){sketch(e);return}
   if(drag){if(moved>5)slide(e);return}
   if(orbit){if(e.buttons&2||e.shiftKey)pan(dx,dy);else{O.yaw-=dx*.006;O.pitch=clamp(O.pitch+dy*.005,.12,1.5607);aim()}}
   else{const k=W.fov/canvas.clientHeight*PI/180;W.yaw+=dx*k;W.pitch=clamp(W.pitch+dy*k,-1.35,1.35);aim()}});
 const pan=(dx,dy)=>{const k=O.d*.7/canvas.clientHeight,c=Math.cos(O.yaw),n=Math.sin(O.yaw);O.t.x-=(dx*c+dy*n)*k;O.t.z-=(-dx*n+dy*c)*k;aim()};
-const up=e=>{if(!pts.delete(e.pointerId))return;pinch=0;mid=null;if(drag){drop();return}
-  if(moved<7&&e.type==='pointerup'&&!pts.size){const it=downHit&&owner(downHit.object);if(mode==='move')select(it||null);else say(it?it.name:'Drag to look around. Scroll or pinch to zoom.')}};
+const up=e=>{if(!pts.delete(e.pointerId))return;pinch=0;mid=null;if(pen){finish(e);return}if(drag){drop();return}
+  if(moved<7&&e.type==='pointerup'&&!pts.size){const it=downHit&&owner(downHit.object);if(mode==='move')select(it||null,!it&&downHit&&arch.find(w=>w.id===downHit.object.userData.house));else say(it?it.name:'Drag to look around. Scroll or pinch to zoom.')}};
 canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-80,80)*.0022))},{passive:false});
 const held=new Set(),keys={ArrowUp:'f',ArrowDown:'b',ArrowLeft:'l',ArrowRight:'r',w:'f',s:'b',a:'l',d:'r','+':'in','=':'in','-':'out'};
-addEventListener('keydown',e=>{if(e.target.closest('select,button')&&!keys[e.key]||e.target.closest('select')||e.ctrlKey&&e.key!=='z'||e.metaKey&&e.key!=='z')return;
+addEventListener('keydown',e=>{if(e.target.closest('input'))return;if(e.target.closest('select,button')&&!keys[e.key]||e.target.closest('select')||e.ctrlKey&&e.key!=='z'||e.metaKey&&e.key!=='z')return;
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$('undo').click();return}
-  if(e.key==='Escape')select(null);else if((e.key==='Delete'||e.key==='Backspace')&&sel)$('rm').click();else if(keys[e.key]){held.add(keys[e.key]);e.preventDefault()}});
+  if(e.key==='Escape')select(null);else if((e.key==='Delete'||e.key==='Backspace')&&(sel||wallSel))$('rm').click();else if(keys[e.key]){held.add(keys[e.key]);e.preventDefault()}});
 addEventListener('keyup',e=>held.delete(keys[e.key]));addEventListener('blur',()=>held.clear());
 for(const b of $('pad').children){b.addEventListener('pointerdown',e=>{e.preventDefault();held.add(b.dataset.k)});for(const n of['pointerup','pointerleave','pointercancel'])b.addEventListener(n,()=>held.delete(b.dataset.k));b.addEventListener('click',e=>{if(!e.detail)step(b.dataset.k,.3)})}
 
 /* ---------- buttons ---------- */
 const press=(id,v)=>{for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.v===v)};
 const group=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b)f(b.dataset.v)});
-group('mode',v=>{mode=v;press('mode',v);select(null);say(v==='move'?'Drag any object to move it. Tap it to turn, resize or remove it.':'Drag to look around. Scroll or pinch to zoom.')});
+group('mode',v=>{mode=v;press('mode',v);select(null);$('build').hidden=true;say(v==='move'?'Drag any object to move it. Tap it to turn, resize or remove it.':'Drag to look around. Scroll or pinch to zoom.')});
 group('set',v=>{S.set=v;press('set',v);select(null);refresh();store()});
 group('light',v=>{S.light=v;lighting();store()});
 $('go').addEventListener('change',e=>go(e.target.value));
 const edit=(id,f)=>$(id).addEventListener('click',()=>sel&&act(()=>f(sel)));
 const spin=a=>i=>i.kind==='wall'?i.g.rotateZ(a/3):i.g.rotateY(a);
 edit('rl',spin(PI/12));edit('rr',spin(-PI/12));
+edit('r9',i=>i.kind==='wall'?i.g.rotateZ(PI/2):i.g.rotateY(PI/2));
 edit('up',i=>{i.g.position.y=Math.min(H+.6,i.g.position.y+.05)});edit('dn',i=>{i.g.position.y=Math.max(i.kind==='floor'?0:-1.2,i.g.position.y-.05)});
 edit('sm',i=>i.g.scale.setScalar(Math.max(.3,i.g.scale.x*.92)));edit('bg',i=>i.g.scale.setScalar(Math.min(3,i.g.scale.x*1.087)));
-$('rm').addEventListener('click',()=>{const i=sel;if(!i)return;act(()=>{i.gone=true;i.g.visible=false});select(null);say(i.name+' removed. Undo brings it back.')});
+$('rm').addEventListener('click',()=>{const i=sel,w=wallSel;if(i){act(()=>{i.gone=true});select(null);say(i.name+' removed. Undo brings it back.')}
+  else if(w){let n=0;act(()=>{room.gone.push(w.wall);const q=V();for(const o of items)if(o.kind==='wall'&&!o.gone){o.g.getWorldPosition(q);if(arch.some(f=>{const[u,v]=f.axis==='x'?[q.z,q.x]:[q.x,q.z];return f.wall===w.wall&&Math.abs(v-f.c)<.09&&u>=f.a&&u<=f.b})){o.gone=true;n++}}decorate()});select(null);say('Wall removed'+(n?', with the '+n+' things hanging on it':'')+'. Undo brings it back.')}});
+const copy=(i,par)=>{const d=i.def&&i.def.t!=='copy'?{...i.def,id:nextId()}:{id:nextId(),t:'copy',of:i.def?i.def.of:i.id},n=make(d);n.set=i.set;par.add(n.g);n.g.position.copy(i.g.position);n.g.rotation.copy(i.g.rotation);n.g.scale.copy(i.g.scale);for(const k of[...i.g.children])if(k.userData.it&&!k.userData.it.gone)copy(k.userData.it,n.g);return n};
+$('cp').addEventListener('click',()=>{if(!sel)return;const i=sel;let n;act(()=>{n=copy(i,i.g.parent);n.g.position.add(i.kind==='wall'?V(0,-.3,0):V(.35,0,.35))});select(n);say('Copied. Drag the copy where you want it.')});
+let before=null;for(const k of['w','h','d']){$('s-'+k).addEventListener('input',e=>{if(!sel||!sel.def)return;before=before||snap();sel.def[k]=+e.target.value;$('o-'+k).textContent=(+e.target.value).toFixed(2)+' m';dress(sel);scene.updateMatrixWorld(true);hint.setFromObject(sel.g);tint();reshade()});$('s-'+k).addEventListener('change',()=>{if(before&&snap()!==before){past.push(before);store()}before=null})}
+const swatches=(id,f)=>{for(const c of PAINT){const b=document.createElement('button');b.style.background=c;b.setAttribute('aria-label','Colour '+c);b.dataset.c=c;$(id).append(b)}const e=document.createElement('input');e.type='color';e.value='#a44a35';e.id=id+'-any';e.setAttribute('aria-label','Any colour');$(id).append(e);e.addEventListener('change',()=>f(e.value));$(id).addEventListener('click',v=>{if(v.target.dataset.c)f(v.target.dataset.c)})};
+swatches('paint1',c=>{if(wallSel){const w=wallSel;act(()=>{room.cols[w.id]=c;decorate()})}else if(sel&&sel.def)act(()=>{sel.def.c=c;dress(sel);tint()})});
+swatches('paint2',c=>act(()=>{room.all=c;room.cols={};decorate()}));
+const tint=()=>{for(const m of Object.values(mats))if(m.isMeshStandardMaterial)m.envMapIntensity=m===MIRROR?1.5:S.light==='day'?.5:.6};
+group('floors',v=>act(()=>{room.floor=v;decorate()}));
+$('bt').addEventListener('click',()=>{const o=$('build').hidden;select(null);$('build').hidden=!o});$('bx').addEventListener('click',()=>{$('build').hidden=true});
+$('adds').innerHTML=Object.entries(parts).map(([k,p])=>`<button data-v="${k}">${k==='wall'?'Wall':p.name}</button>`).join('');
+$('draw').addEventListener('click',()=>{go('top');mode='draw';press('mode','');$('build').hidden=true;say('Drag from one end of the wall to the other.')});
+group('adds',t=>{const p=parts[t],d={id:nextId(),t};for(const k of['w','h','d','c'])if(p[k]!==undefined)d[k]=p[k];if(p.solid&&room.all)d.c=room.all;let it;
+  act(()=>{it=make(d);const at=orbit?O.t.clone():V(W.x-Math.sin(W.yaw)*2.4,0,W.z-Math.cos(W.yaw)*2.4);
+    if(it.kind==='wall'){ray.setFromCamera(mouse.set(0,0),cam);const h=ray.intersectObjects(scene.children,true).find(h=>h.object.userData.wall&&shown(h.object));if(h){const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);it.g.position.copy(h.point).addScaledVector(n,.006);it.g.rotation.y=Math.atan2(n.x,n.z)}else it.g.position.set(.01,1.8,9.4),it.g.rotation.y=PI/2}
+    else{it.g.position.set(Math.round(at.x*20)/20,0,Math.round(at.z*20)/20);if(!orbit)it.g.rotation.y=Math.round(W.yaw/(PI/2))*PI/2}tint()});
+  mode='move';select(it);say('Added. Drag it into place.')});
+/* a link that carries this arrangement: only what differs from the original house */
+$('share').addEventListener('click',async()=>{const s=JSON.parse(snap()),o=new Map(JSON.parse(first).i.map(a=>[a[0],JSON.stringify(a)]));s.i=s.i.filter(a=>o.get(a[0])!==JSON.stringify(a));s.s=S.set;
+  const u=location.href.split('#')[0]+'#v='+btoa(JSON.stringify(s)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  try{await navigator.clipboard.writeText(u);say('Link copied. Whoever opens it sees your version.')}catch(e){$('link').hidden=false;$('link').value=u;$('link').select();say('Copy the link from the box above.')}});
 $('ok').addEventListener('click',()=>select(null));
 $('undo').addEventListener('click',()=>{if(!past.length)return;select(null);restore(past.pop());store()});
 $('reset').addEventListener('click',()=>{const b=snap();if(b===first)return;past.push(b);select(null);restore(first);store();say('Everything is back in place. Undo returns your arrangement.')});
 
 /* ---------- start ---------- */
 const size=()=>{const m=canvas.parentElement;R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.setSize(m.clientWidth,m.clientHeight,false);cam.aspect=m.clientWidth/Math.max(1,m.clientHeight);aim()};
-if(saved&&saved.items)try{restore(saved.items)}catch(e){restore(first)}else refresh();
-press('mode',mode);press('set',S.set);lighting();$('undo').disabled=true;
+decorate();first=snap();
+let sent=null;try{if(location.hash.startsWith('#v=')){sent=JSON.parse(atob(location.hash.slice(3).replace(/-/g,'+').replace(/_/g,'/')));history.replaceState(null,'',location.pathname+location.search)}}catch(e){}
+const load=j=>{try{restore(j);return true}catch(e){restore(first);return false}};
+if(saved&&saved.items)load(saved.items);else refresh();
+if(sent){const mine=snap(),a=JSON.parse(first);const m=new Map((sent.i||[]).map(q=>[q[0],q]));sent.i=a.i.map(q=>m.get(q[0])||q).concat((sent.i||[]).filter(q=>!a.i.some(z=>z[0]===q[0])));if(sent.s==='a'||sent.s==='b')S.set=sent.s;if(load(sent)&&mine!==first)past.push(mine)}
+press('mode',mode);press('set',S.set);lighting();$('undo').disabled=!past.length;
 const ro=new ResizeObserver(size);ro.observe(canvas.parentElement);size();go('door');if(tw){tw(performance.now()+2000)}
 let last=performance.now();
 (function loop(n){requestAnimationFrame(loop);const dt=Math.min(.05,((n||last)-last)/1000);last=n||last;if(tw)tw(n);for(const k of held)step(k,dt*(k==='in'||k==='out'?1.6:1.9));if(dirty){dirty=false;R.render(scene,cam)}})();

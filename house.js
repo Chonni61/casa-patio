@@ -71,7 +71,7 @@ const lamps=[];
 /* ---------- architecture ---------- */
 /* a wall is a one-sided surface, so from outside you look through it */
 function wall(axis,c,n,a,b,holes=[],m=RED,trim=true){
-  const face=new T.Group(),deco=new T.Group();
+  const id='w'+arch.length,base=m;m=mats[id]=m.clone();const face=new T.Group(),deco=new T.Group();
   const quad=(u0,u1,y0,y1)=>{if(u1-u0<.001||y1-y0<.001)return;const w=u1-u0,h=y1-y0,o=new T.Mesh(new T.PlaneGeometry(w,h),m),u=(u0+u1)/2;
     if(axis==='x'){o.position.set(c,(y0+y1)/2,u);o.rotation.y=n>0?PI/2:-PI/2}else{o.position.set(u,(y0+y1)/2,c);o.rotation.y=n>0?0:PI}face.add(o)};
   const bar=(u0,u1,y,h,d,mm)=>{if(u1-u0<.01)return;cur=deco;const w=u1-u0,u=(u0+u1)/2,k=c+n*d/2;axis==='x'?box(d,h,w,mm,k,y,u):box(w,h,d,mm,u,y,k)};
@@ -83,19 +83,23 @@ function wall(axis,c,n,a,b,holes=[],m=RED,trim=true){
       if(u1-u0>.8){const q=u0+.22,w=u1-.22;bar(q,w,1.02,.04,.022,TRIM);bar(q,w,.32,.04,.022,TRIM);bar(q,q+.04,.32,.74,.022,TRIM);bar(w-.04,w,.32,.74,.022,TRIM)}}}
   const N=axis==='x'?V(n,0,0):V(0,0,n);
   for(const g of[face,deco]){merge(g);scene.add(g)}
-  face.children.forEach(k=>{k.userData.wall=true;k.castShadow=true});arch.push({g:deco,n:N,p:axis==='x'?V(c,1,a):V(a,1,c)});
+  face.children.forEach(k=>{k.userData.wall=true;k.castShadow=true});for(const g of[face,deco])g.children.forEach(k=>{k.userData.house=id});
+  const block=[];p=a;for(const[h0,h1,lo]of holes)if(!lo){block.push([p,h0]);p=h1}block.push([p,b]);
+  arch.push({id,g:deco,face,n:N,p:axis==='x'?V(c,1,a):V(a,1,c),axis,c,a,b,block,mat:m,base,gone:false});
 }
-const solidG=new T.Group();
-const jamb=(axis,c,t,a,b,hi,m=RED)=>{cur=solidG;if(axis==='x'){box(t,hi,.03,m,c,0,a-.015);box(t,hi,.03,m,c,0,b+.015);box(t,.03,b-a+.06,m,c,hi,(a+b)/2)}else{box(.03,hi,t,m,a-.015,0,c);box(.03,hi,t,m,b+.015,0,c);box(b-a+.06,.03,t,m,(a+b)/2,hi,c)}};
+const solidG=new T.Group(),fixtures=[];
+/* trim that belongs to a wall and disappears with it */
+const fix=(axis,c,u,f)=>{const g=new T.Group();cur=g;f();merge(g);scene.add(g);fixtures.push({axis,c,u,g})};
+const jamb=(axis,c,t,a,b,hi,m=RED)=>fix(axis,c,(a+b)/2,()=>{if(axis==='x'){box(t,hi,.03,m,c,0,a-.015);box(t,hi,.03,m,c,0,b+.015);box(t,.03,b-a+.06,m,c,hi,(a+b)/2)}else{box(.03,hi,t,m,a-.015,0,c);box(.03,hi,t,m,b+.015,0,c);box(b-a+.06,.03,t,m,(a+b)/2,hi,c)}});
 /* rooms as [x0,x1,z0,z1]; together about 100 m² */
 const rooms={main:[0,4.35,0,11.4],yellow:[4.35,6.4,3.2,6.5],hall:[4.35,5.95,6.5,11.4],lamp:[6.05,9.05,6.5,11.4],books:[4.5,7.9,0,3.05],back1:[.1,2.1,-2.76,-.12],back2:[2.3,4.35,-2.76,-.12]};
-const doorways=[[4.2,4.7,.35,2.15],[5.8,6.2,7.3,10.6],[.52,1.49,-.3,.2],[2.94,3.91,-.3,.2]];
-for(const[x0,x1,z0,z1]of[...Object.values(rooms),[4.35,4.5,.35,2.15],[5.95,6.05,7.3,10.6],[.52,1.49,-.12,0],[2.94,3.91,-.12,0]]){
+const slab=(x0,x1,z0,z1)=>{
   const g=new T.PlaneGeometry(x1-x0,z1-z0),p=g.attributes.position,u=g.attributes.uv;
   for(let i=0;i<4;i++){const x=p.getX(i)+(x0+x1)/2,z=-p.getY(i)+(z0+z1)/2;u.setXY(i,(x+z)/Math.SQRT2/.5,(x-z)/Math.SQRT2/.5)}
   const f=new T.Mesh(g,FLOOR);f.rotation.x=-PI/2;f.position.set((x0+x1)/2,0,(z0+z1)/2);f.receiveShadow=true;f.userData.floor=true;scene.add(f);
   const c=new T.Mesh(new T.PlaneGeometry(x1-x0,z1-z0),CEIL);c.rotation.x=PI/2;c.position.set((x0+x1)/2,H,(z0+z1)/2);c.castShadow=true;scene.add(c);
-}
+};
+for(const r of Object.values(rooms))slab(...r);
 CEIL.shadowSide=RED.shadowSide=OLIVE.shadowSide=T.DoubleSide;
 wall('x',0,1,0,11.4);
 wall('z',0,1,0,4.35,[[.52,1.49,0,2.5],[2.94,3.91,0,2.5]]);
@@ -112,26 +116,28 @@ wall('z',-.12,-1,2.3,4.35,[[2.94,3.91,0,2.5]]);wall('x',2.3,1,-2.76,-.12);wall('
 jamb('x',4.425,.17,.35,2.15,2.5);jamb('x',6,.12,7.3,10.6,2.55);jamb('z',-.06,.14,.52,1.49,2.5,OAK);jamb('z',-.06,.14,2.94,3.91,2.5,OAK);
 cur=solidG;
 /* pilasters on the long wall, and the beam that divides the room */
-for(const z of[4.15,6.5,8.95]){box(.13,H-.2,.24,RED,.065,0,z);box(.2,.16,.32,CROWN,.1,H-.32,z);box(.16,.07,.27,TRIM,.08,1.27,z);box(.15,.1,.26,TILEB,.075,0,z)}
+for(const z of[4.15,6.5,8.95])fix('x',0,z,()=>{box(.13,H-.2,.24,RED,.065,0,z);box(.2,.16,.32,CROWN,.1,H-.32,z);box(.16,.07,.27,TRIM,.08,1.27,z);box(.15,.1,.26,TILEB,.075,0,z)});
+cur=solidG;
 box(4.35,.3,.24,RED,2.175,H-.3,6.5);box(1.6,.3,.2,RED,5.15,H-.3,6.5);box(.2,.3,3.3,RED,4.35,H-.3,4.85);
-/* timber partition facing the front door */
-for(const x of[4.44,5.86])box(.19,H-.3,.19,OAK,x,0,6.5);
 const glazed=(w,h,c,r,panel,m,t=.05)=>{const s=.075;box(s,h,t,m,s/2);box(s,h,t,m,w-s/2);box(w,s,t,m,w/2,h-s);box(w,s+.05,t,m,w/2,0);box(w,s,t,m,w/2,panel);box(w-.1,panel-.1,t*.5,m,w/2,.1);box(w-.32,panel-.32,t*.85,m,w/2,.22);
   const iw=w-2*s,y0=panel+s,ih=h-s-y0;for(let i=1;i<c;i++)box(.03,ih,t*.8,m,s+iw*i/c,y0);for(let i=1;i<r;i++)box(iw,.03,t*.8,m,w/2,y0+ih*i/r-.015);box(iw,ih,.008,GLASS,w/2,y0)};
-{const g=new T.Group();cur=g;glazed(1.23,H-.32,4,4,.75,OAK);g.position.set(4.535,0,6.5);solidG.add(g)}
 /* door surrounds with carved heads on the far wall */
-cur=solidG;
-for(const x of[1.005,3.425]){box(.1,2.5,.07,TRIM,x-.53,0,.035);box(.1,2.5,.07,TRIM,x+.53,0,.035);box(1.3,.05,.17,TRIM,x,2.6,.085);box(1.2,.1,.11,TRIM,x,2.5,.055);for(let i=0;i<7;i++)ball(.075,TRIM,x-.42+i*.14,2.5,.03,1,.8,.3)}
+for(const x of[1.005,3.425])fix('z',0,x,()=>{box(.1,2.5,.07,TRIM,x-.53,0,.035);box(.1,2.5,.07,TRIM,x+.53,0,.035);box(1.3,.05,.17,TRIM,x,2.6,.085);box(1.2,.1,.11,TRIM,x,2.5,.055);for(let i=0;i<7;i++)ball(.075,TRIM,x-.42+i*.14,2.5,.03,1,.8,.3)});
 /* windows, curtains, garden behind them */
 const windowAt=(x0,x1)=>{const w=x1-x0,x=(x0+x1)/2,z=11.36;for(const a of[x0,x,x1])box(.05,2.2,.07,IRON,a,.55,z);for(const y of[.55,1.05,2.72])box(w,.04,.07,IRON,x,y,z);
   for(let i=1;i<9;i++)rod([x0+w*i/9,.55,11.44],[x0+w*i/9,2.75,11.44],.008,IRON);for(let i=0;i<4;i++)ring(.09,.008,IRON,x0+w*(i+.5)/4,1.9,11.44);
   box(w+.3,.13,.16,CROWN,x,2.78,11.32);for(const a of[x0-.05,x1+.05])box(.1,2.25,.05,TRIM,a,.52,11.375);
   const pts=[];const CUR=M('#f4f1e8',.95,0,{side:2,transparent:true,opacity:.8});for(const s of[-1,1]){const g=new T.PlaneGeometry(1,2.15,24,16),p=g.attributes.position;for(let i=0;i<p.count;i++){const u=p.getX(i)+.5,v=(p.getY(i)+1.075)/2.15,k=.12+.88*Math.pow(Math.abs(v-.42)/.58,1.4);p.setXYZ(i,s*(w/2*.98)*(1-u*Math.min(1,k)),p.getY(i),Math.sin(u*34)*.018)}if(s>0){}g.computeVertexNormals();put(g,CUR,x,1.65,11.28)}
 };
-windowAt(1.2,2.5);windowAt(6.9,8.3);
+fix('z',11.4,1.85,()=>windowAt(1.2,2.5));fix('z',11.4,7.6,()=>windowAt(6.9,8.3));
 {const b=(w,h,x,y,z,r)=>{const o=new T.Mesh(new T.PlaneGeometry(w,h),LEAVES);o.position.set(x,y,z);o.rotation.y=r;scene.add(o)};b(11,5,4.5,1.8,13.2,PI);b(3,3.4,3.3,1.6,-4,0)}
 /* carved wood over the opening to the lamp room */
 const carve=(w,h,m)=>{const p=[[-w/2,0]];for(let i=0;i<=20;i++){const t=i/20;p.push([-w/2+w*t,h*(.55+.12*Math.sin(t*PI*9)+.38*Math.exp(-Math.pow((t-.5)*6,2)))])}p.push([w/2,0]);const s=new T.Shape(p.map(a=>new T.Vector2(...a)));ext(s,.035,m);const n=Math.round(w/.26);for(let i=0;i<n;i++){const x=-w/2+w*(i+.5)/n;ring(h*.2,.014,m,x,h*.32,.04,0,0,4.6,i);ball(h*.07,m,x,h*.32,.045)}for(let i=-3;i<=3;i++){const o=ball(h*.09,m,i*h*.13,h*.45,.045,.6,3,.5);o.rotation.z=-i*.3}};
+/* the two faces of one real wall belong together; fill the strip of floor and ceiling between them */
+{let n=0;for(const w of arch)w.wall=n++;
+ for(const v of arch)for(const w of arch)if(v!==w&&v.axis===w.axis&&Math.abs(v.c-w.c)<.2&&Math.min(v.b,w.b)-Math.max(v.a,w.a)>.05){const o=w.wall;for(const q of arch)if(q.wall===o)q.wall=v.wall;
+  if(w.c-v.c>.01){const lo=Math.max(v.a,w.a),hi=Math.min(v.b,w.b);v.axis==='x'?slab(v.c,w.c,lo,hi):slab(lo,hi,v.c,w.c)}}
+ for(const f of fixtures)f.wall=(arch.find(w=>w.axis===f.axis&&Math.abs(w.c-f.c)<.2&&f.u>=w.a&&f.u<=w.b)||{}).wall}
 merge(solidG);solidG.children.forEach(k=>k.userData.wall=k.material===RED);scene.add(solidG);
 
 /* ---------- object builders ---------- */
@@ -215,6 +221,7 @@ pic('villa','Villa Molière sign','villa',.4,.33,5.45,2.3,3.205,0);pic('pulp','P
 item('bdoor','Black panelled door','wall',6.395,1.22,4,Rw,()=>{box(1.2,2.44,.04,DARK,0,-1.22,.02);for(const s of[-1,1]){box(.52,2.36,.05,BLACK,s*.27,-1.2,.03);box(.36,1,.075,BLACK,s*.27,.02,.03);box(.36,.9,.075,BLACK,s*.27,-1.08,.03)}ball(.025,SILVER,.04,-.15,.09)});
 [0,1].forEach(i=>item('td'+i,'Timber and glass door, turn it to open or close','floor',i?4.4:4.4,0,i?4.95:6.38,i?-.75:PI/2,()=>glazed(.7,2.8,2,5,.75,BROWN),{proto:'td'}));
 // entrance
+item('part','Timber and glass partition','floor',5.15,0,6.5,0,()=>{for(const x of[-.71,.71])box(.19,H-.3,.19,OAK,x);const g=new T.Group(),k=cur;k.add(g);cur=g;glazed(1.23,H-.32,4,4,.75,OAK);g.position.x=-.615;cur=k}).solid=[[-.8,.8]];
 item('col','Carved column','floor',5.15,0,7.0,0,()=>{blob(.5,.5);box(.42,.06,.42,IRON);box(.36,.05,.36,IRON,0,.06);box(.28,1,.28,DARK,0,.1);for(let i=-3;i<=3;i++)box(.018,.72,.012,BLACK,i*.034,.18,.145);const o=ring(.09,.018,DARK,0,.98,.145,0,0,PI,PI);box(.38,.05,.38,DARK,0,1.1);box(.34,.03,.34,DARK,0,1.15)});
 item('angel','Archangel statue','top',0,1.18,0,0,()=>{const skin=M('#d9a27c',.6),g=M('#4f6a4e',.7),b=M('#5d6b7c',.5,.3);box(.26,.06,.18,M('#8a8a63',.7));for(const s of[-1,1]){rod([s*.04,.06,0],[s*.04,.25,0],.022,skin);cyl(.026,.022,.08,b,s*.04,.06)}lathe([[.085,.22],[.1,.24],[.06,.36],[.05,.4]],g);lathe([[.05,.36],[.07,.44],[.075,.5],[.03,.55]],b);ball(.042,skin,0,.6,0,.9,1.15,1);ball(.046,M('#5a3a1e',.8),0,.62,-.012,1,1,.9);cyl(.01,.045,.05,GOLD,0,.645);for(const s of[-1,1]){const w=ball(.09,M('#7a8a5a',.6),s*.13,.55,-.06,.75,1.7,.18);w.rotation.z=-s*.45}rod([-.07,.52,0],[-.16,.57,.05],.018,skin);rod([-.16,.57,.05],[-.17,.7,.04],.015,skin);rod([.07,.52,0],[.12,.4,.08],.018,skin);const r=ball(.13,RUBY,.03,.32,-.07,.95,1.5,.35);box(.05,.06,.01,WHITE,.02,.33,.1)},{on:'col'});
 item('chand','Globe chandelier','ceil',5.15,H,7.6,0,()=>{cyl(.09,.09,.02,STONE,0,-.02);rod([0,-.02,0],[0,-.72,0],.006,BRASS);lathe([[.02,0],[.1,.02],[.02,.07]],STONE,0,-.78);for(let i=0;i<5;i++){const a=i*2*PI/5,x=Math.cos(a)*.27,z=Math.sin(a)*.27;tube([[0,-.75,0],[x*.6,-.78,z*.6],[x,-.92,z]],.008,BRASS);ball(.085,SHADE,x,-1.0,z)}ball(.1,STONE,0,-.98,0)},{light:[-1.25,1.1,6]});
@@ -274,3 +281,32 @@ item('s3','Round marble table','floor',1.75,0,4.9,0,()=>{blob(.9,.9);cyl(.44,.44
 item('trike','Antique tricycle','top',0,.785,0,.7,()=>{const w=(x,z,r)=>{ring(r,.012,BLACK,x,r+.012,z,0,0);for(let i=0;i<5;i++)rod([x-Math.cos(i*.63)*r,r+.012-Math.sin(i*.63)*r,z],[x+Math.cos(i*.63)*r,r+.012+Math.sin(i*.63)*r,z],.002,SILVER)};w(.26,0,.14);w(-.2,.17,.1);w(-.2,-.17,.1);rod([-.2,.112,-.17],[-.2,.112,.17],.008,IRON);tube([[-.2,.112,0],[-.05,.22,0],[.17,.3,0]],.012,IRON);rod([.26,.152,.02],[.17,.42,0],.01,IRON);tube([[.12,.43,.15],[.18,.44,.05],[.18,.44,-.05],[.12,.43,-.15]],.009,IRON);box(.16,.02,.09,BROWN,-.1,.29)},{on:'s3',set:'b'});
 item('s4','Table with white cloth','floor',2.2,0,1.75,0,()=>{table(1.15,.8,.76,BROWN);box(1.18,.008,.83,CLOTH,0,.76);for(const s of[-1,1]){box(1.18,.27,.008,CLOTH,0,.495,s*.415);box(.008,.27,.83,CLOTH,s*.59,.495,0)}},{set:'b'});item('s4a','Place setting','top',0,.77,.22,0,setting(),{on:'s4',set:'b',proto:'set0'});item('s4b','Wine bottle','top',.3,.77,0,0,wineB,{on:'s4',set:'b'});item('s4h','Black chair with striped back','floor',2.2,0,2.5,PI,()=>{hoop(BLACK)();const b=box(.26,.32,.02,STRIPE,0,.52,-.19);b.rotation.x=-.1},{set:'b'});
 LEAVES.map.repeat.set(2.5,1.3);
+
+/* ---------- things people can add from the Build menu ---------- */
+const plain=c=>M(c,.85);
+const skin=(u0,u1,h,t)=>{const w=u1-u0,x=(u0+u1)/2;if(w<.03)return;for(const s of[-1,1]){box(w,.1,.016,TILEB,x,0,s*(t/2+.008));if(h>2)box(w,.07,.03,TRIM,x,1.27,s*(t/2+.015))}};
+const WT=.12;
+/* w = length, h = height, d = depth, c = colour; lim holds the slider limits */
+const parts={
+ wall:{name:'New wall',w:2,h:H,c:'#a44a35',lim:{w:[.3,11],h:[.4,H]},build:p=>{box(p.w,p.h,WT,plain(p.c));skin(-p.w/2,p.w/2,p.h,WT)},solid:p=>[[-p.w/2,p.w/2]]},
+ doorway:{name:'Wall with doorway',w:2.4,h:H,c:'#a44a35',lim:{w:[1.2,11],h:[2.3,H]},build:p=>{const s=(p.w-.95)/2;for(const q of[-1,1]){box(s,p.h,WT,plain(p.c),q*(p.w-s)/2);skin(q<0?-p.w/2:.475,q<0?-.475:p.w/2,p.h,WT);box(.07,2.15,WT+.05,TRIM,q*.475)}box(.95,p.h-2.15,WT,plain(p.c),0,2.15);box(1.1,.08,WT+.06,TRIM,0,2.13)},solid:p=>[[-p.w/2,-.475],[.475,p.w/2]]},
+ window:{name:'Wall with window',w:2.4,h:H,c:'#a44a35',lim:{w:[1.6,11],h:[2.4,H]},build:p=>{const s=(p.w-1.3)/2;for(const q of[-1,1])box(s,p.h,WT,plain(p.c),q*(p.w-s)/2);box(1.3,.85,WT,plain(p.c));box(1.3,p.h-2.25,WT,plain(p.c),0,2.25);for(const s of[-1,1])box(p.w,.1,.016,TILEB,0,0,s*(WT/2+.008));for(const x of[-.63,0,.63])box(.05,1.4,.08,WHITE,x,.85);for(const y of[.85,1.52,2.2])box(1.3,.05,.08,WHITE,0,y);box(1.24,1.36,.01,GLASS,0,.87);box(1.45,.05,.2,TRIM,0,.82)},solid:p=>[[-p.w/2,p.w/2]]},
+ pillar:{name:'Pillar',w:.3,h:H,c:'#a44a35',lim:{w:[.12,1.2],h:[.4,H]},build:p=>{box(p.w,p.h,p.w,plain(p.c));box(p.w+.06,.1,p.w+.06,TILEB);if(p.h>2)box(p.w+.12,.12,p.w+.12,CROWN,0,p.h-.12)},solid:p=>[[-p.w/2,p.w/2]]},
+ door:{name:'Door',w:.9,h:2.1,c:'#5a3a28',lim:{w:[.6,1.4],h:[1.8,2.6]},build:p=>{const m=plain(p.c);box(p.w,p.h,.045,m,p.w/2);for(const y of[.15,p.h*.52])for(const s of[-1,1])box(p.w-.3,p.h*.38,.012,m,p.w/2,y,s*.028);for(const s of[-1,1])ball(.028,BRASS,p.w-.08,1.02,s*.05)}},
+ floor:{name:'Extra room floor',w:3,d:3,lim:{w:[.5,10],d:[.5,10]},build:p=>{const g=new T.PlaneGeometry(p.w,p.d),q=g.attributes.position,u=g.attributes.uv;for(let i=0;i<4;i++){const x=q.getX(i),z=-q.getY(i);u.setXY(i,(x+z)/Math.SQRT2/.5,(x-z)/Math.SQRT2/.5)}put(g,FLOOR,0,.002,0,-PI/2);put(new T.PlaneGeometry(p.w,p.d),CEIL,0,H-.004,0,PI/2)}},
+ rug:{name:'Rug',w:2,d:1.4,c:'#7a1f2b',lim:{w:[.5,5],d:[.5,5]},build:p=>{box(p.w,.012,p.d,plain('#e2cfa4'));box(p.w-.12,.014,p.d-.12,plain(p.c));box(p.w-.3,.016,p.d-.3,plain('#e2cfa4'));box(p.w-.34,.018,p.d-.34,plain(p.c))}},
+ table:{name:'Table',w:1.4,d:.8,c:'#80563a',lim:{w:[.5,4],d:[.4,2]},build:p=>table(p.w,p.d,.76,M(p.c,.5))},
+ round:{name:'Round table',w:.9,c:'#3d251a',lim:{w:[.4,2]},build:p=>{const m=M(p.c,.45),r=p.w/2;blob(p.w,p.w);cyl(r,r,.035,m,0,.725,0,40);lathe([[.24,0],[.25,.03],[.07,.09],[.05,.3],[.08,.45],[.05,.7],[.16,.725]],m)}},
+ chair:{name:'Chair',c:'#3a1f14',build:p=>rail(M(p.c,.4))()},
+ sofa:{name:'Sofa',w:1.8,c:'#54653f',lim:{w:[.8,3.2]},build:p=>{const m=plain(p.c),w=p.w;blob(w,.85);for(const x of[-1,1])for(const z of[-.32,.32])box(.05,.1,.05,DARK,x*(w/2-.08),0,z);box(w,.24,.82,m,0,.1);box(w,.5,.2,m,0,.34,-.31);for(const s of[-1,1])box(.16,.28,.82,m,s*(w/2-.08),.34);const n=Math.max(1,Math.round((w-.32)/.7)),k=(w-.34)/n;for(let i=0;i<n;i++)box(k-.02,.13,.6,m,-(w-.34)/2+k*(i+.5),.34,.1)}},
+ bed:{name:'Bed',w:1.6,c:'#c9b79a',lim:{w:[.8,2.2]},build:p=>{blob(p.w,2.1);box(p.w+.06,.28,2.06,WOOD);box(p.w+.06,1,.06,WOOD,0,0,-1.03);box(p.w,.22,2,CLOTH,0,.28);box(p.w+.04,.06,1.35,plain(p.c),0,.47,.34);const n=p.w>1.2?2:1;for(let i=0;i<n;i++)ball(.3,CLOTH,(i-(n-1)/2)*p.w/2,.55,-.72,1,.28,.6)}},
+ shelf:{name:'Shelf',w:1,h:2,c:'#80563a',lim:{w:[.4,3],h:[.5,3]},build:p=>{const m=M(p.c,.55);blob(p.w,.35);for(const s of[-1,1])box(.03,p.h,.32,m,s*(p.w/2-.015));box(p.w,p.h,.015,m,0,0,-.15);const n=Math.max(1,Math.round(p.h/.38));for(let i=0;i<=n;i++)box(p.w-.04,.03,.32,m,0,i*(p.h-.03)/n)}},
+ lamp:{name:'Floor lamp',c:'#a88742',build:p=>{blob(.4,.4);cyl(.14,.15,.025,M(p.c,.4,.6));cyl(.012,.012,1.4,M(p.c,.4,.6));lampShade(1.38,.13,.2,.26)}},
+ plant:{name:'Plant',c:'#a65f3d',build:p=>{blob(.5,.5);lathe([[.13,0],[.18,.3],[.2,.3],[.2,.35],[.17,.35],[.16,.31],[0,.31]],plain(p.c));const g=[M('#3f6b35',.7),M('#557f3d',.7)];for(let i=0;i<16;i++){const a=i*2.4,r=.12+.02*i,y=.65+(i%5)*.14;tube([[0,.3,0],[Math.cos(a)*r*.5,y*.8,Math.sin(a)*r*.5],[Math.cos(a)*r,y,Math.sin(a)*r]],.006,g[1],6);const o=ball(.1,g[i%2],Math.cos(a)*r,y,Math.sin(a)*r,1,.12,.55);o.rotation.y=-a;o.rotation.z=-.4}}},
+ mirror:{name:'Mirror',kind:'wall',w:.6,h:.9,c:'#b98a3a',lim:{w:[.2,2.5],h:[.2,2.5]},build:p=>{box(p.w+.08,p.h+.08,.03,M(p.c,.35,.7),0,-p.h/2-.04,.015);box(p.w,p.h,.006,MIRROR,0,-p.h/2,.032)}}
+};
+const floors={check:floorTex};
+const plankT=draw(512,512,(g,w)=>{for(let r=0;r<4;r++)for(let k=0;k<2;k++){g.fillStyle=`hsl(${rr(24,30)},${rr(38,48)}%,${rr(34,44)}%)`;g.fillRect(k*256+(r%2)*128-128,r*128,256,128);if(k)g.fillRect(k*256+(r%2)*128,r*128,256,128);for(let i=0;i<14;i++){g.fillStyle='rgba(60,30,12,.13)';g.fillRect(0,r*128+rr(4,122),w,rr(1,3))}g.fillStyle='#3a2212';g.fillRect(0,r*128,w,3);g.fillRect(k*256+(r%2)*128,r*128,3,128)}});
+const tileT=(a,b)=>draw(256,256,(g,w)=>{g.fillStyle=b;g.fillRect(0,0,w,w);for(let i=0;i<4;i++){g.fillStyle=a[i%a.length];g.fillRect((i%2)*128+3,(i>>1)*128+3,122,122)}});
+Object.assign(floors,{wood:plankT,clay:tileT(['#b0603c','#a85735','#b96a45','#ab5c3a'],'#d2b79a'),pale:tileT(['#dcd6c8','#d6cfc0','#e0dacd','#d9d2c4'],'#b5ad9d')});
+for(const k of['wood','clay','pale']){floors[k].rotation=PI/4;floors[k].repeat.set(k==='wood'?.55:.8,k==='wood'?.55:.8)}
