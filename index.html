@@ -22,9 +22,11 @@ header p{margin:3px 0 0;font-size:15px}
 #edit div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #edit,#build{max-height:calc(100% - 24px);overflow-y:auto;overscroll-behavior:contain;z-index:2}
 #edit>*+*{margin-top:8px}#edit label{display:grid;grid-template-columns:1fr auto;font-size:15px}#edit input[type=range]{grid-column:1/-1;width:100%;height:30px;accent-color:#ffb84d}
-#build{position:absolute;right:12px;top:12px;width:300px;background:var(--bg);border-radius:10px;padding:14px}
+#build{position:absolute;right:12px;top:12px;width:330px;background:var(--bg);border-radius:10px;padding:14px}
 #build b{display:block;font-size:18px;margin-bottom:10px}#build h2{font:600 15px/1.2 Cabin,"Gill Sans",sans-serif;margin:14px 0 6px}#build p{font-size:15px;margin:12px 0}
-#build>div{display:grid;grid-template-columns:1fr 1fr;gap:6px}#build>div button{padding:0 6px;line-height:1.1}#draw,#bx{width:100%}#draw{background:var(--on);color:var(--onink)}
+#build>div{display:grid;grid-template-columns:1fr 1fr;gap:6px}#build>div button{padding:0 6px;line-height:1.1}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}#tabs button{height:36px;padding:0 9px;font-size:14px}
+#build #adds{grid-template-columns:repeat(3,1fr)}#build #adds button{height:auto;padding:4px 4px 7px;display:flex;flex-direction:column;gap:5px;align-items:center;font-size:13px;line-height:1.15}#adds img{width:100%;height:auto;aspect-ratio:1;border-radius:5px;background:#e9d9bd;display:block}#draw,#bx{width:100%}#draw{background:var(--on);color:var(--onink)}
 #edit #paint{display:block}.sw{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.sw button,.sw input{width:100%;height:34px;padding:0;border:2px solid #fbeed6;border-radius:8px}.sw input{background:none;cursor:pointer}
 #link{position:absolute;left:12px;right:12px;bottom:70px;height:44px;font-size:16px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--ink);color:var(--bg);z-index:3}
 #pad{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,46px);gap:4px}
@@ -46,7 +48,7 @@ button:disabled{opacity:.45;cursor:default}
 <header><h1>Casa Patio</h1><p>About 100 m², rebuilt from photos</p></header>
 <div id="tip" role="status">Drag to look around. Scroll or pinch to zoom.</div>
 <section id="edit" hidden aria-label="Selected object"><b id="ename"></b>
-<div id="acts"><button id="rl">Turn left</button><button id="rr">Turn right</button><button id="r9">Turn 90°</button><button id="cp">Copy</button>
+<div id="acts"><button id="rl">Turn left</button><button id="rr">Turn right</button><button id="r9">Turn 90°</button><button id="cp">Duplicate</button>
 <button id="up">Raise</button><button id="dn">Lower</button><button id="sm">Smaller</button><button id="bg">Bigger</button></div>
 <label id="row-w">Length <output id="o-w"></output><input type="range" id="s-w" step=".05"></label>
 <label id="row-h">Height <output id="o-h"></output><input type="range" id="s-h" step=".05"></label>
@@ -55,7 +57,7 @@ button:disabled{opacity:.45;cursor:default}
 <div><button id="rm">Remove</button><button id="ok">Done</button></div></section>
 <section id="build" hidden aria-label="Build"><b>Build and change the room</b>
 <button id="draw">Draw a wall</button>
-<h2>Add</h2><div id="adds"></div>
+<h2>Add</h2><nav id="tabs" aria-label="Kinds of things"></nav><div id="adds"></div>
 <h2>Colour of all walls</h2><span class="sw" id="paint2"></span>
 <h2>Floor</h2><div id="floors"><button data-v="check">Black and white</button><button data-v="wood">Wood</button><button data-v="clay">Terracotta</button><button data-v="pale">Pale stone</button></div>
 <p>To repaint or remove one wall, press Move things and tap that wall.</p>
