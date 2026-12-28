@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Villa Molière in 3D</title>
+<meta name="description" content="Walk through a 3D replica of an antique-filled house, look at every corner and rearrange the furniture.">
+<meta name="robots" content="noindex,nofollow,noimageindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Yeseva+One&family=Cabin:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#4a150e;--deep:#35100a;--ink:#fbeed6;--line:#8a4a38;--on:#fbeed6;--onink:#4a150e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Cabin,"Gill Sans",sans-serif;overflow:hidden;display:flex;flex-direction:column}
+main{position:relative;flex:1;min-height:0;background:#d8b48c}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+header{position:absolute;left:0;top:0;background:var(--bg);padding:10px 18px 11px 16px;pointer-events:none;border-radius:0 0 10px 0}
+h1{font:400 25px/1.05 "Yeseva One",Georgia,serif;margin:0}
+header p{margin:3px 0 0;font-size:15px}
+#load{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg);font-size:19px;text-align:center;padding:24px}
+#tip{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 180px);background:var(--bg);padding:8px 14px;border-radius:8px;font-size:15px;pointer-events:none}
+#edit{position:absolute;right:12px;top:12px;width:246px;background:var(--bg);border-radius:10px;padding:12px}
+#edit b{display:block;font-size:17px;line-height:1.2;margin-bottom:8px}
+#edit div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#pad{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,46px);gap:4px}
+#pad button{width:46px;padding:0;font-size:19px;touch-action:none;user-select:none;-webkit-user-select:none}
+footer{background:var(--bg);padding:9px 14px calc(9px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+fieldset{border:0;margin:0;padding:0;display:flex}
+legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+button,select{font:600 15px/1 Cabin,"Gill Sans",sans-serif;color:var(--ink);background:var(--deep);border:1px solid var(--line);height:44px;padding:0 12px;border-radius:8px;cursor:pointer}
+select{font-size:16px}
+fieldset button{border-radius:0;margin-left:-1px}fieldset button:first-of-type{border-radius:8px 0 0 8px;margin:0}fieldset button:last-child{border-radius:0 8px 8px 0}
+button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #ffb84d;outline-offset:2px}
+[hidden]{display:none!important}
+@media(max-width:640px){footer{gap:6px;padding:8px}button,select{padding:0 9px;font-size:14px}select{font-size:16px}h1{font-size:20px}header p{font-size:13px}#edit{top:auto;bottom:12px;left:12px;right:12px;width:auto}#edit div{grid-template-columns:repeat(4,1fr)}#edit button{padding:0 2px}body.sel #pad,body.sel #tip{display:none}}
+</style></head><body>
+<main>
+<canvas id="c" tabindex="0" aria-label="3D model of the house. Drag to look around, use the arrow keys to walk."></canvas>
+<header><h1>Villa Molière in 3D</h1><p>About 100 m², rebuilt from photos</p></header>
+<div id="tip" role="status">Drag to look around. Scroll or pinch to zoom.</div>
+<section id="edit" hidden aria-label="Selected object"><b id="ename"></b><div>
+<button id="rl">Turn left</button><button id="rr">Turn right</button>
+<button id="up">Raise</button><button id="dn">Lower</button>
+<button id="sm">Smaller</button><button id="bg">Bigger</button>
+<button id="rm">Remove</button><button id="ok">Done</button></div></section>
+<div id="pad" aria-label="Walk and zoom"><button data-k="in" aria-label="Zoom in">+</button><button data-k="f" aria-label="Walk forward">↑</button><button data-k="out" aria-label="Zoom out">−</button><button data-k="l" aria-label="Step left">←</button><button data-k="b" aria-label="Walk back">↓</button><button data-k="r" aria-label="Step right">→</button></div>
+<div id="load" role="status">Opening the house…</div>
+</main>
+<footer>
+<fieldset id="mode"><legend>What dragging does</legend><button data-v="look">Look</button><button data-v="move">Move things</button></fieldset>
+<select id="go" aria-label="Go to a place"><option value="door">Front door</option><option value="table">Long room</option><option value="miro">Miró wall</option><option value="lamp">Orange lamp room</option><option value="phone">Telephone wall</option><option value="books">Bookcase room</option><option value="garden">Garden window</option><option value="doll">Dollhouse view</option><option value="top">View from above</option></select>
+<fieldset id="set"><legend>Table layout</legend><button data-v="a">Banquet</button><button data-v="b">Small tables</button></fieldset>
+<fieldset id="light"><legend>Light</legend><button data-v="day">Day</button><button data-v="eve">Evening</button></fieldset>
+<button id="undo">Undo</button><button id="reset">Reset</button>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="house.js"></script>
+<script src="app.js"></script>
+</body></html>
