@@ -260,5 +260,5 @@ let last=performance.now();
 (function loop(n){requestAnimationFrame(loop);const dt=Math.min(.05,((n||last)-last)/1000);last=n||last;if(tw)tw(n);for(const k of held)step(k,dt*(k==='in'||k==='out'?1.6:1.9));if(dirty){dirty=false;liveFrame()}else if(performance.now()-stopAt>140&&!pts.size&&!document.hidden){const now=performance.now(),quick=now-lastF<22&&!phone;better();if(quick)better()}lastF=performance.now()})();
 manager.onProgress=(u,a,b)=>{$('load').textContent=`Hanging the pictures… ${a} of ${b}`};
 manager.onLoad=()=>{lighting();$('load').hidden=true};manager.onError=()=>{$('load').hidden=true};
-window.villa={get n(){return n},PASSES,better,liveFrame,cam,W,O,go,R,area:Object.values(rooms).reduce((a,r)=>a+(r[1]-r[0])*(r[3]-r[2]),0),aim};
+window.villa={redraw,get n(){return n},PASSES,better,liveFrame,cam,W,O,go,R,area:Object.values(rooms).reduce((a,r)=>a+(r[1]-r[0])*(r[3]-r[2]),0),aim};
 }

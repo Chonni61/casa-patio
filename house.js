@@ -275,6 +275,14 @@ item('sconce','Glass wall lamp','wall',4.345,2.52,2.3,Rw,()=>{cyl(.05,.05,.02,BR
 item('pcab','Small cabinet','floor',4.14,0,2.68,Rw,()=>drawerChest(.46,.38,.92,WOOD));item('pcab1','Books and carved scroll','top',-.14,.92,0,0,()=>{books(6,['#6d3040','#3a2a30','#7b3445','#cfc4a8','#54283a'])();ring(.05,.018,STONE,.3,.07,0);box(.09,.05,.09,STONE,.3)},{on:'pcab'});
 item('carvP','Carved panel','wall',4.345,2.55,1.25,Rw,()=>carve(1.5,.3,STONE));
 // yellow room
+/* engraved brass plate; the lettering is redrawn once the web font has arrived */
+const signT=draw(1024,672,()=>{}),signDraw=()=>{const g=signT.image.getContext('2d'),w=1024,k=672,b=g.createLinearGradient(0,0,w,k);[[0,'#d9ae52'],[.35,'#c4943a'],[.6,'#dcb765'],[1,'#b17f2c']].forEach(a=>b.addColorStop(...a));g.fillStyle=b;g.fillRect(0,0,w,k);
+  for(let i=0;i<500;i++){g.fillStyle=`rgba(${i%2?'255,236,180':'80,45,10'},.07)`;g.fillRect(0,(i*137.5)%k,w,1.5)}
+  g.strokeStyle='#4a2612';g.lineWidth=9;g.strokeRect(44,44,w-88,k-88);g.lineWidth=3;g.strokeRect(62,62,w-124,k-124);
+  g.textAlign='center';for(const[t,y,z]of[['CASA',262,150],['PATIO',490,232]]){g.font=`400 ${z}px "Yeseva One",Georgia,serif`;g.fillStyle='rgba(255,240,195,.75)';g.fillText(t,w/2+3,y+4);g.fillStyle='#43200f';g.fillText(t,w/2,y)}
+  signT.needsUpdate=true;if(window.villa)villa.redraw()};
+signDraw();if(document.fonts)document.fonts.load('400 100px "Yeseva One"').then(signDraw,()=>{});
+item('sign','Casa Patio sign','wall',5.45,2.31,3.205,0,()=>{const w=.5,k=.328;box(w+.05,k+.05,.024,BROWN,0,-k/2-.025,.012);put(new T.PlaneGeometry(w,k),new T.MeshStandardMaterial({map:signT,roughness:.42,metalness:.25}),0,0,.0255);for(const x of[-1,1])for(const y of[-1,1])ball(.006,BRASS,x*(w/2-.012),y*(k/2-.012),.026)});
 pic('pulp','Pulp Fiction poster','pulp',.55,.82,5.45,1.3,3.205,0,picture,BLACK);item('oval4','Oval mirror','wall',6.05,1.85,3.205,0,oval(.36,.5,BLACK,.05));
 item('bdoor','Black panelled door','wall',6.395,1.22,4,Rw,()=>{box(1.2,2.44,.04,DARK,0,-1.22,.02);for(const s of[-1,1]){box(.52,2.36,.05,BLACK,s*.27,-1.2,.03);box(.36,1,.075,BLACK,s*.27,.02,.03);box(.36,.9,.075,BLACK,s*.27,-1.08,.03)}ball(.025,SILVER,.04,-.15,.09)});
 [0,1].forEach(i=>item('td'+i,'Timber and glass door, turn it to open or close','floor',i?4.4:4.4,0,i?4.95:6.38,i?-.75:PI/2,()=>{glazed(.7,2.8,2,5,.75,BROWN);rod([.62,1.9,.05],[.62,1.15,.05],.004,CLOTH);ball(.02,CLOTH,.62,1.15,.05);folded([[.026,-.13],[.018,-.03],[.008,0]],CLOTH,9,.15,.62,1.14,.05)},{proto:'td'}));
