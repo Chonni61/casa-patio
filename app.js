@@ -7,42 +7,54 @@ R.outputEncoding=T.LinearEncoding;R.toneMapping=T.NoToneMapping;R.autoClear=true
 const cam=new T.PerspectiveCamera(62,1,.04,70);
 let S={set:'a',light:'day'},saved=null;
 try{saved=JSON.parse(localStorage.getItem(KEY));if(saved&&saved.S)Object.assign(S,saved.S)}catch(e){}
-let mode='look',sel=null,dirty=true,orbit=false;const redraw=()=>{dirty=true},reshade=()=>{sunStale=true;dirty=true};
+let mode='look',sel=null,dirty=true,orbit=false;const redraw=()=>{dirty=true},reshade=()=>{stale();dirty=true};
 
 const hint=new T.BoxHelper(new T.Object3D(),0xffd489);hint.material.depthTest=false;hint.material.transparent=true;hint.renderOrder=9;hint.visible=false;scene.add(hint);
 /* ---------- light ----------
-   While you move, the picture is drawn once per frame with simple light.
-   As soon as you stop, it is drawn again and again from slightly different light positions and averaged:
-   that gives soft shadows from the sun and every lamp, shading in the corners, and blurred floor reflections. */
-const phone=matchMedia('(pointer:coarse)').matches,LAMPS=lamps.length,CYCLE=2*LAMPS,PASSES=CYCLE*(phone?3:6);
-const hemi=new T.HemisphereLight(0xffffff,0xb06a50,.6),amb=new T.AmbientLight(0xffdcc4,.2),sun=new T.DirectionalLight(0xffe9c8,1.6),dome=new T.DirectionalLight(0xfff4ea,0),rover=new T.PointLight(0xffffff,0,6,1.6);
+   Daylight enters through the windows and the front door, the sun shines in, every lamp glows, and all of it bounces off walls and floor.
+   Each pass uses one lamp, one spot in a window or one bounce, with real shadows. Many passes averaged give the finished light.
+   The same passes are stored in the room (GIU), so the light stays right while you walk. */
+const phone=matchMedia('(pointer:coarse)').matches;
+const amb=new T.AmbientLight(0xffffff,.05),sun=new T.DirectionalLight(0xffe2b8,0),rover=new T.PointLight(0xffffff,0,6,1.6),beam=new T.SpotLight(0xffffff,0,13,1.35,1,2);
 const SUN=V(1.5,7.5,21),AIM=V(4.5,0,7.5);sun.position.copy(SUN);sun.target.position.copy(AIM);
-for(const l of[sun,dome]){l.castShadow=true;l.shadow.mapSize.set(phone?1024:2048,phone?1024:2048);Object.assign(l.shadow.camera,{left:-8,right:8,top:9,bottom:-9,near:1,far:40});l.shadow.bias=-.0006;l.shadow.normalBias=.02}
-Object.assign(dome.shadow.camera,{left:-9.5,right:9.5,top:9.5,bottom:-9.5});dome.target.position.set(4.3,1,4.6);dome.shadow.bias=-.0012;
-rover.castShadow=true;rover.shadow.mapSize.set(512,512);rover.shadow.camera.near=.05;rover.shadow.bias=-.004;rover.shadow.normalBias=.015;
-scene.add(hemi,amb,sun,sun.target,dome,dome.target,rover);
-for(const l of[sun,dome,rover])l.shadow.autoUpdate=false;R.shadowMap.autoUpdate=true;
-let base={},sunStale=true;
-function levels(){const d=S.light==='day';base={hemi:d?.62:.1,amb:d?.3:.13,sun:d?2.6:0,lamp:d?.42:1.25,dome:d?.62:.12}}
-const walls=[];scene.traverse(o=>{if(o.isMesh&&o.castShadow&&!owner0(o))walls.push(o)});function owner0(o){while(o){if(o.userData.it)return true;o=o.parent}return false}
-const calm=()=>{hemi.intensity=base.hemi;amb.intensity=base.amb;sun.intensity=base.sun;dome.intensity=0;rover.intensity=0;for(const l of lamps)l.intensity=l.userData.k*base.lamp;BLOB.opacity=1;BLOB.visible=true;for(const w of walls)w.castShadow=true;
-  if(sunStale&&base.sun){sun.position.copy(SUN);sun.shadow.needsUpdate=true;sunStale=false}};
+sun.castShadow=rover.castShadow=beam.castShadow=true;sun.shadow.mapSize.set(phone?1024:2048,phone?1024:2048);Object.assign(sun.shadow.camera,{left:-8,right:8,top:9,bottom:-9,near:1,far:40});sun.shadow.bias=-.0006;sun.shadow.normalBias=.012;
+rover.shadow.mapSize.set(512,512);rover.shadow.camera.near=.05;rover.shadow.bias=-.004;rover.shadow.normalBias=.015;beam.shadow.mapSize.set(phone?512:1024,phone?512:1024);beam.shadow.camera.near=.06;beam.shadow.bias=-.0015;beam.shadow.normalBias=.012;
+scene.add(amb,sun,sun.target,rover,beam,beam.target);const suns=[sun,rover,beam];for(const l of[amb,...suns])l.layers.enableAll();for(const l of suns)l.shadow.autoUpdate=false;R.shadowMap.autoUpdate=true;for(const l of lamps)l.visible=false;
+let base={},active=[],CYCLE=60,PASSES=180;
+const lampOn=l=>{for(let o=l.parent;o;o=o.parent){const i=o.userData.it;if(i&&(i.gone||i.set&&i.set!==S.set))return false}return true};
+function levels(){const d=S.light==='day';base={d,amb:d?.05:.04,sun:d?3.4:0,lamp:d?.55:1.35,win:d?2.1:0,back:d?1.5:2.6}}
+function plan(){active=lamps.filter(lampOn);CYCLE=3*Math.max(8,active.length);PASSES=CYCLE*Math.max(2,Math.round((phone?110:260)/CYCLE))}
+/* openings that let daylight in: x0, x1, y0, y1, z, direction */
+const OPEN_=[[1.2,2.5,.6,2.7,11.22,-1],[4.7,5.75,.1,2.45,11.3,-1],[6.9,8.3,.6,2.7,11.22,-1],[2.8,3.85,.6,2.5,-2.7,1]],COOL=new T.Color(.86,.95,1.08),AREA=OPEN_.map(o=>(o[1]-o[0])*(o[3]-o[2])),SUMA=AREA.reduce((a,b)=>a+b);
 const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r};
-function studio(i){ /* light set-up for averaged pass i: even = sun and one lamp, odd = soft light from all around */
-  const k=(i>>1)+1,u=halton(k,2),v=halton(k,3);BLOB.visible=false;hemi.intensity=base.hemi*.42;amb.intensity=base.amb*.6;for(const l of lamps)l.intensity=0;
-  if(i%2){sun.intensity=0;rover.intensity=0;const y=u*1.35-.35,a=v*2*PI,q=Math.sqrt(Math.max(0,1-y*y));dome.position.set(4.3+q*Math.cos(a)*18,1+y*18,4.6+q*Math.sin(a)*18);dome.intensity=base.dome*6;for(const w of walls)w.castShadow=false;dome.shadow.needsUpdate=true}
-  else{dome.intensity=0;for(const w of walls)w.castShadow=true;sun.intensity=base.sun*2;if(base.sun){sun.position.set(SUN.x+(u-.5)*1.1,SUN.y+(v-.5)*1.1,SUN.z);sun.shadow.needsUpdate=true;sunStale=true}
-    const l=lamps[(i>>1)%LAMPS];if(shown(l)){l.getWorldPosition(rover.position);const s=halton(k,5)*2*PI,r=.07;rover.position.x+=Math.cos(s)*r*u;rover.position.z+=Math.sin(s)*r*u;rover.position.y+=(v-.5)*r;rover.color.copy(l.color);rover.distance=l.distance;rover.intensity=l.userData.k*base.lamp*2*LAMPS;rover.shadow.needsUpdate=true}else rover.intensity=0}
-}
+const pane=(q,u,v)=>{let t=q*SUMA,i=0;while(i<3&&t>AREA[i])t-=AREA[i++];const o=OPEN_[i];return{p:V(o[0]+(o[1]-o[0])*u,o[2]+(o[3]-o[2])*v,o[4]),n:V(0,0,o[5])}};
+const cosDir=(n,u,v)=>{const a=2*PI*u,r=Math.sqrt(v),t=Math.abs(n.y)>.9?V(1,0,0):V(0,1,0),x=t.clone().cross(n).normalize(),y=n.clone().cross(x);return x.multiplyScalar(Math.cos(a)*r).addScaledVector(y,Math.sin(a)*r).addScaledVector(n,Math.sqrt(1-v))};
+const fall=(d,c,k)=>Math.pow(Math.max(0,1-d/c),k),shell=[],bray=new T.Raycaster();
+const point=(p,n,c,i,dist,dec)=>{beam.position.copy(p);beam.target.position.copy(p).add(n);beam.color.copy(c);beam.intensity=i;beam.distance=dist;beam.decay=dec;beam.shadow.needsUpdate=true};
+function bounce(k,w){const u=halton(k,2),v=halton(k,3),q=halton(k,5),s=halton(k,7),a=halton(k,11);let o,d,c,e;
+  if(base.d&&s<.5){const f=pane(q,a,halton(k,13));o=f.p;d=cosDir(f.n,u,v);c=COOL.clone();e=t=>base.win*fall(t,13,2)/.5}
+  else if(base.d&&s<.75){const f=pane(q*.98,u,v);o=f.p;d=AIM.clone().sub(SUN).normalize();if(f.n.z>0)return;c=sun.color.clone();e=()=>base.sun*.5/.25}
+  else{if(!active.length)return;const l=active[Math.floor(q*active.length)],y=2*v-1,r=Math.sqrt(1-y*y);o=l.getWorldPosition(V());d=V(r*Math.cos(2*PI*u),y,r*Math.sin(2*PI*u));c=l.color.clone();e=t=>l.userData.k*base.lamp*active.length*fall(t,l.distance,1.6)*.42/(base.d?.25:1)}
+  bray.set(o,d);bray.near=.02;const h=bray.intersectObjects(shell.filter(m=>m.visible&&(!m.parent||m.parent.visible)),false)[0];if(!h)return;
+  const m=h.object.material,al=m===FLOOR?new T.Color(.46,.45,.44):m.color.clone();c.multiply(al);const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);
+  point(h.point.addScaledVector(n,.05),n,c,e(h.distance)*base.back*w,10,1.5)}
+function studio(i){const kind=i%3,k=Math.floor(i/3)+1,u=halton(k,2),v=halton(k,3);BLOB.visible=false;amb.intensity=base.amb;sun.intensity=rover.intensity=beam.intensity=0;
+  if(kind===0){if(base.sun){sun.intensity=base.sun*3;sun.position.set(SUN.x+(u-.5)*.9,SUN.y+(v-.5)*.9,SUN.z);sun.shadow.needsUpdate=true}
+    if(active.length){const l=active[(k-1)%active.length];l.getWorldPosition(rover.position);const s=halton(k,5)*2*PI,r=.17;rover.position.x+=Math.cos(s)*r*u;rover.position.z+=Math.sin(s)*r*u;rover.position.y+=(v-.5)*r;rover.color.copy(l.color);rover.distance=l.distance;rover.intensity=l.userData.k*base.lamp*3*active.length;rover.shadow.needsUpdate=true}}
+  else if(kind===1&&base.d){const f=pane(halton(k,5),u,v);point(f.p,f.n,COOL,base.win*3,13,2)}
+  else bounce(base.d?k:2*k+kind,base.d?3:1.5);
+  for(const l of suns){l.updateMatrixWorld();if(l.target)l.target.updateMatrixWorld()}}
+const calm=()=>{GIU.uMode.value=1;amb.intensity=sun.intensity=rover.intensity=beam.intensity=0;BLOB.visible=!fresh;BLOB.opacity=.6};
+
 /* what mirrors and shiny things reflect */
 let env,cubeAt=null;const cubeRT=new T.WebGLCubeRenderTarget(phone?512:1024,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cubeCam=new T.CubeCamera(.08,40,cubeRT);scene.add(cubeCam);
-function probe(){calm();const p=orbit?V(3,1.5,6.9):cam.position.clone();MIRROR.envMap=null;MIRROR.needsUpdate=true;const m0=MIRROR.color.getHex();MIRROR.color.set(0x8a8078);scene.environment=null;cubeCam.position.copy(p);FL.uGain.value=0;cubeCam.update(R,scene);
+function probe(){calm();BLOB.visible=false;const p=orbit?V(3,1.5,6.9):cam.position.clone();MIRROR.envMap=null;MIRROR.needsUpdate=true;const m0=MIRROR.color.getHex();MIRROR.color.set(0x8a8078);scene.environment=null;cubeCam.position.copy(p);FL.uGain.value=0;cubeCam.update(R,scene);
   const g=new T.PMREMGenerator(R);if(env)env.dispose();env=g.fromCubemap(cubeRT.texture);scene.environment=env.texture;g.dispose();MIRROR.color.setHex(m0);MIRROR.envMap=cubeRT.texture;MIRROR.needsUpdate=true;cubeAt=p}
-function lighting(){const d=S.light==='day';levels();lamps.forEach((l,i)=>l.color.copy(WARM[i]).lerp(new T.Color(1,.86,.7),d?.2:.65));LEAVES.color.set(d?0xffffff:0x0a1018).multiplyScalar(d?1.7:1);scene.background=col(d?'#c9a27c':'#160705');for(const m of Object.values(mats))if(m.isMeshStandardMaterial)m.envMapIntensity=d?.55:.6;FLOOR.envMapIntensity=.25;sunStale=true;calm();probe();reshade();press('light',S.light)}
+let ready=false;function lighting(){const d=S.light==='day';levels();plan();lamps.forEach((l,i)=>l.color.copy(WARM[i]).lerp(new T.Color(1,.86,.7),d?.2:.45));LEAVES.color.set(d?0xffffff:0x0a1018).multiplyScalar(d?2.1:1);scene.background=col(d?'#c9a27c':'#160705');for(const m of Object.values(mats))if(m.isMeshStandardMaterial)m.envMapIntensity=1;FLOOR.envMapIntensity=.25;GLASS.envMapIntensity=1.4;stale();if(ready){bakeStart();for(let i=0;i<CYCLE;i++){studio(tick++);bakePass(true)}}calm();probe();dirty=true;press('light',S.light)}
 
 /* ---------- picture: floor reflection, averaging, glow and film look ---------- */
 const FL={uRef:{value:null},uMat:{value:new T.Matrix4()},uGain:{value:0},uJit:{value:new T.Vector2()}};
-FLOOR.onBeforeCompile=s=>{Object.assign(s.uniforms,FL);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uMat;varying vec4 vRef;varying vec3 vW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvec4 wq=modelMatrix*vec4(position,1.);vW=wq.xyz;vRef=uMat*wq;');
+FLOOR.onBeforeCompile=s=>{GI(s);Object.assign(s.uniforms,FL);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uMat;varying vec4 vRef;varying vec3 vW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvec4 wq=modelMatrix*vec4(position,1.);vW=wq.xyz;vRef=uMat*wq;');
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uRef;uniform float uGain;uniform vec2 uJit;varying vec4 vRef;varying vec3 vW;').replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );',`
   if(uGain>0.){vec3 vd=normalize(cameraPosition-vW);float fr=.055+.75*pow(1.-clamp(vd.y,0.,1.),4.);vec2 q=vRef.xy/vRef.w;float wob=sin(vW.x*9.+sin(vW.z*7.))*.0012;vec3 r=vec3(0.);
     for(int i=0;i<4;i++){float a=float(i)*1.571+uJit.x*6.283;r+=min(texture2D(uRef,q+vec2(cos(a),sin(a))*(.0012+.0045*uJit.y)+wob).rgb,vec3(6.));}
@@ -54,23 +66,47 @@ const quadS=new T.Scene(),quadC=new T.OrthographicCamera(-1,1,1,-1,0,1),quadM=ne
 const VS='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',shader=(f,u,o)=>new T.ShaderMaterial({vertexShader:VS,fragmentShader:'varying vec2 v;'+f,uniforms:u,depthTest:false,depthWrite:false,...o});
 const addM=shader('uniform sampler2D t;void main(){gl_FragColor=min(texture2D(t,v),vec4(24.));}',{t:{value:null}},{blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation,transparent:true});
 const blurM=shader('uniform sampler2D t;uniform vec2 d;uniform float k,cut;void main(){vec3 c=vec3(0.);float w=0.;for(int i=-8;i<=8;i++){float g=exp(-float(i*i)/26.);vec3 s=min(texture2D(t,v+d*float(i)).rgb*k,vec3(8.));c+=max(s-cut,0.)*g;w+=g;}gl_FragColor=vec4(c/w,1.);}',{t:{value:null},d:{value:new T.Vector2()},k:{value:1},cut:{value:0}});
-const film=shader(`uniform sampler2D a,b,g;uniform float n,mixB,ex,asp,sat;
-vec3 aces(vec3 c){c*=ex/.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
-void main(){vec3 c=texture2D(a,v).rgb;if(mixB>0.)c=mix(c,texture2D(b,v).rgb/n,mixB);c+=texture2D(g,v).rgb*.5;vec2 q=(v-.5)*vec2(min(asp,1.4),1.);c*=1.-.42*dot(q,q);c=aces(c);float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,sat);c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.23)))*43758.5)-.5)*.012;gl_FragColor=vec4(c,1.);}`,{a:{value:null},b:{value:null},g:{value:null},n:{value:1},mixB:{value:0},ex:{value:1},asp:{value:1},sat:{value:.9}});
+const film=shader(`uniform sampler2D a,b,g,eye;uniform float key,n,mixB,ex,asp,sat;
+vec3 aces(vec3 c){c*=ex/.6*clamp(pow(key/exp(texture2D(eye,vec2(.5)).r),.55),.6,2.6);c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
+void main(){vec3 c=texture2D(a,v).rgb;if(mixB>0.)c=mix(c,texture2D(b,v).rgb/n,mixB);c+=texture2D(g,v).rgb*.5;vec2 q=(v-.5)*vec2(min(asp,1.4),1.);c*=1.-.42*dot(q,q);c=aces(c);float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,sat);c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.23)))*43758.5)-.5)*.012;gl_FragColor=vec4(c,1.);}`,{a:{value:null},b:{value:null},g:{value:null},n:{value:1},mixB:{value:0},ex:{value:1},asp:{value:1},sat:{value:.9},eye:{value:null},key:{value:.16}});
 const pass=(m,to,clear=true)=>{quadM.material=m;R.setRenderTarget(to);R.autoClear=clear;R.render(quadS,quadC);R.autoClear=true};
 const cam2=new T.PerspectiveCamera(),bias=new T.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
 function floorMirror(){if(orbit||cam.position.y<.05){FL.uGain.value=0;return}
   const d=cam.getWorldDirection(V()),t=cam.position.clone().add(d);cam2.position.set(cam.position.x,-cam.position.y,cam.position.z);cam2.up.set(0,1,0).applyQuaternion(cam.quaternion);cam2.up.y*=-1;t.y*=-1;cam2.lookAt(t);cam2.projectionMatrix.copy(cam.projectionMatrix);cam2.updateMatrixWorld();cam2.matrixWorldInverse.copy(cam2.matrixWorld).invert();
   FL.uMat.value.copy(bias).multiply(cam2.projectionMatrix).multiply(cam2.matrixWorldInverse);const h=hint.visible;hint.visible=false;FL.uGain.value=0;FL.uRef.value=null;R.setRenderTarget(refl);R.render(scene,cam2);hint.visible=h;FL.uRef.value=refl.texture;FL.uGain.value=1}
+/* ---------- storing light: a flat map for walls, floor and ceiling, and a grid of points in the air for everything else ---------- */
+const AT=2048,mapT=o=>new T.WebGLRenderTarget(AT,AT,{...HF,depthBuffer:false}),gridT=()=>new T.WebGLRenderTarget(120,180,{...HF,depthBuffer:false}),LM=[mapT(),mapT(),mapT()],PR=[gridT(),gridT(),gridT()];
+{let X=2,Y=2,row=0;const K=64,place=(w,h)=>{w=Math.ceil(w*K);h=Math.ceil(h*K);if(X+w+4>AT){X=2;Y+=row+4;row=0}const r=[X,Y,w,h];X+=w+4;row=Math.max(row,h);return r};
+ const give=(mesh,r,f)=>{const q=mesh.geometry,p=q.attributes.position,a=new Float32Array(p.count*2),t=V(),ix=q.index;for(let i=0;i<p.count;i++){t.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);const[u,v]=f(t);a[i*2]=u;a[i*2+1]=v}
+   const id=i=>ix?ix.getX(i):i,[i,j,k]=[id(0),id(1),id(2)],turn=(a[j*2]-a[i*2])*(a[k*2+1]-a[i*2+1])-(a[k*2]-a[i*2])*(a[j*2+1]-a[i*2+1])<0;
+   for(let i=0;i<p.count;i++){const u=turn?1-a[i*2]:a[i*2];a[i*2]=(r[0]+.5+u*(r[2]-1))/AT;a[i*2+1]=(r[1]+.5+a[i*2+1]*(r[3]-1))/AT}q.setAttribute('lm',new T.BufferAttribute(a,2));mesh.layers.enable(1);mesh.receiveShadow=true;shell.push(mesh)};
+ scene.updateMatrixWorld(true);const rf=place(9.3,14.4),rc=place(9.3,14.4),flat=t=>[(t.x+.1)/9.3,(t.z+2.9)/14.4];
+ for(const m of scene.children)if(m.isMesh&&(m.material===FLOOR||m.material===CEIL))give(m,m.material===FLOOR?rf:rc,flat);
+ for(const w of arch){const r=place(w.b-w.a,H);for(const m of w.face.children)give(m,r,t=>[((w.axis==='x'?t.z:t.x)-w.a)/(w.b-w.a),t.y/H])}
+ if(Y+row>AT)console.error('light map is full');
+ const P=[],N=[],L=[],D=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];for(let a=0;a<6;a++)for(let y=0;y<GR.y;y++)for(let z=0;z<GR.z;z++)for(let x=0;x<GR.x;x++){const wx=GR.ox+x*GR.s,wz=GR.oz+z*GR.s;if(!Object.values(rooms).some(r=>wx>r[0]&&wx<r[1]&&wz>r[2]&&wz<r[3]))continue;P.push(GR.ox+x*GR.s,GR.oy+y*GR.sy,GR.oz+z*GR.s);N.push(...D[a]);L.push((a*GR.x+x+.5)/120,(y*GR.z+z+.5)/180)}
+ const q=new T.BufferGeometry();for(const[k,a,s]of[['position',P,3],['normal',N,3],['lm',L,2],['uv',new Array(L.length).fill(0),2]])q.setAttribute(k,new T.Float32BufferAttribute(a,s));const o=new T.Points(q,new T.MeshStandardMaterial({roughness:1}));o.receiveShadow=true;o.frustumCulled=false;o.layers.set(2);scene.add(o)}
+const flatCam=new T.OrthographicCamera(-30,30,30,-30,.1,90);flatCam.position.set(4,40,5);flatCam.rotation.x=-PI/2;flatCam.updateMatrixWorld();
+const keepM=shader(`uniform sampler2D t;uniform float k,grid;uniform vec2 px;void main(){vec4 c=texture2D(t,v);if(grid>.5){if(c.a*k<.5){gl_FragColor=vec4(0.);return;}vec3 q=c.rgb*k;float w=clamp(dot(q,vec3(.33))*14.,.01,1.);gl_FragColor=vec4(q*w,w);return;}
+ if(c.a*k<.5){c=vec4(0.);for(int i=-1;i<2;i++)for(int j=-1;j<2;j++){vec4 s=texture2D(t,v+vec2(float(i),float(j))*px);if(s.a*k>.5)c+=s;}gl_FragColor=vec4(c.rgb/max(c.a,.001),1.);return;}gl_FragColor=vec4(c.rgb*k,1.);}`,{t:{value:null},k:{value:1},grid:{value:0},px:{value:new T.Vector2(1/AT,1/AT)}});
+const tinyT=new T.WebGLRenderTarget(4,4);let bakeN=0,tick=0,fresh=false;function stale(){bakeN=0;fresh=false;plan()}
+function bakeStart(){R.setClearColor(0,0);for(const s of[LM,PR]){R.setRenderTarget(s[1]);R.clear()}}
+function bakePass(own){const bg=scene.background,e=scene.environment;scene.background=null;R.setClearColor(0,0);if(own){GIU.uMode.value=0;R.setRenderTarget(tinyT);R.render(scene,cam)}GIU.uMode.value=2;GIU.uLM.value=GIU.uPR.value=null;
+  [LM,PR].forEach((s,i)=>{flatCam.layers.set(i+1);R.setRenderTarget(s[0]);R.clear();R.render(scene,flatCam);addM.uniforms.t.value=s[0].texture;pass(addM,s[1],false)});scene.background=bg;bakeN++;
+  if(bakeN%CYCLE===0){[LM,PR].forEach((s,i)=>{const u=keepM.uniforms;u.t.value=s[1].texture;u.k.value=1/bakeN;u.grid.value=i;pass(keepM,s[2])});fresh=true;if(bakeN===CYCLE)cubeAt=null}GIU.uLM.value=LM[2].texture;GIU.uPR.value=PR[2].texture}
+/* the eye adapts: bright rooms are toned down, dark ones opened up */
+const eyeT=new T.WebGLRenderTarget(1,1,{...HF,depthBuffer:false}),eyeM=shader('uniform sampler2D t;uniform float a;void main(){float s=0.;for(int i=0;i<12;i++)for(int j=0;j<8;j++){vec3 c=texture2D(t,vec2((float(i)+.5)/12.,(float(j)+.5)/8.)).rgb;s+=log(clamp(dot(c,vec3(.3,.59,.11)),.004,3.));}gl_FragColor=vec4(vec3(s/96.),a);}',{t:{value:null},a:{value:1}},{transparent:true});let snapEye=true;
 let n=0,stopAt=0,calmDone=false,lastF=0;const WARM=lamps.map(l=>l.color.clone());
-function show(){const t=clamp((n-CYCLE)/(CYCLE*.8),0,1),src=n>=CYCLE?sum:live;
+function show(){eyeM.uniforms.t.value=live.texture;eyeM.uniforms.a.value=snapEye?1:.07;snapEye=false;pass(eyeM,eyeT,false);film.uniforms.eye.value=eyeT.texture;const t=clamp((n-CYCLE)/(CYCLE*.8),0,1),src=n>=CYCLE?sum:live;
   blurM.uniforms.t.value=src.texture;blurM.uniforms.k.value=n>=CYCLE?1/n:1;blurM.uniforms.cut.value=1.1;blurM.uniforms.d.value.set(1.6/glowA.width,0);pass(blurM,glowA);blurM.uniforms.t.value=glowA.texture;blurM.uniforms.k.value=1;blurM.uniforms.cut.value=0;blurM.uniforms.d.value.set(0,1.6/glowA.height);pass(blurM,glowB);
-  const u=film.uniforms;u.a.value=live.texture;u.b.value=sum.texture;u.g.value=glowB.texture;u.n.value=Math.max(1,n);u.mixB.value=t*t*(3-2*t);u.ex.value=S.light==='day'?.82:.95;u.asp.value=cam.aspect;u.sat.value=S.light==='day'?.88:.82;pass(film,null)}
+  const u=film.uniforms;u.a.value=live.texture;u.b.value=sum.texture;u.g.value=glowB.texture;u.n.value=Math.max(1,n);u.mixB.value=t*t*(3-2*t);u.ex.value=1;u.key.value=base.d?.17:.135;u.asp.value=cam.aspect;u.sat.value=base.d?.88:.82;pass(film,null)}
 function liveFrame(){const nr=orbit?Math.max(.1,O.d*.12):.04;if(cam.near!==nr){cam.near=nr;cam.updateProjectionMatrix()}calm();cam.clearViewOffset();FL.uJit.value.set(.1,.35);floorMirror();R.setRenderTarget(live);R.render(scene,cam);n=0;calmDone=false;stopAt=performance.now();show()}
 function better(){ /* one more averaged pass */
   if(!calmDone){calmDone=true;if(!orbit&&(!cubeAt||cubeAt.distanceTo(cam.position)>.5))probe();R.setRenderTarget(sum);R.setClearColor(0,0);R.clear()}
-  if(n>=PASSES)return false;studio(n);const w=shot.width,h=shot.height;cam.setViewOffset(w,h,halton(n+1,2)-.5,halton(n+1,3)-.5,w,h);FL.uJit.value.set(halton(n+1,5),halton(n+1,7));if(n%2===0||n<2||!phone)floorMirror();const hv=hint.visible;R.setRenderTarget(shot);R.render(scene,cam);hint.visible=hv;cam.clearViewOffset();
-  addM.uniforms.t.value=shot.texture;pass(addM,sum,false);n++;if(n>CYCLE||n===PASSES)show();return true}
+  if(n>=PASSES&&bakeN>=PASSES)return false;if(!bakeN)bakeStart();
+  if(n%6===0||n<2){calm();BLOB.visible=false;floorMirror()}studio(tick++);
+  if(n<PASSES){GIU.uMode.value=3;const w=shot.width,h=shot.height;cam.setViewOffset(w,h,halton(n+1,2)-.5,halton(n+1,3)-.5,w,h);FL.uJit.value.set(halton(n+1,5),halton(n+1,7));const hv=hint.visible;R.setRenderTarget(shot);R.render(scene,cam);hint.visible=hv;cam.clearViewOffset();addM.uniforms.t.value=shot.texture;pass(addM,sum,false);n++}
+  if(bakeN<PASSES)bakePass(false);if(n>CYCLE||n===PASSES)show();return true}
 
 /* ---------- camera: walking, or orbiting from outside ---------- */
 const spots={door:[4.9,10.9,.12,-.06,66],table:[2.9,10.4,.1,-.12,64],miro:[3.3,5.6,PI/2,.05,62],lamp:[6.3,8.95,-PI/2,-.03,72],phone:[1.5,3.2,-PI/2+.15,0,62],books:[3.9,1.3,-PI/2,-.08,66],garden:[2.6,6.2,PI+.12,-.04,66]};
@@ -143,7 +179,7 @@ function restore(j){let s=typeof j==='string'?JSON.parse(j):j;if(Array.isArray(s
   for(const i of items)if(i.home){i.home.add(i.g);i.home=null}
   refresh()}
 function decorate(){for(const w of arch){w.gone=room.gone.includes(w.wall);w.face.visible=!w.gone;w.mat.color.copy(col(room.cols[w.id]||room.all||'#'+w.base.userData.hex))}
-  RED.color.copy(col(room.all||'#'+RED.userData.hex));for(const f of fixtures)f.g.visible=!room.gone.includes(f.wall);FLOOR.map=floors[room.floor];press('floors',room.floor)}
+  RED.color.copy(col(room.all||'#'+RED.userData.hex));for(const f of fixtures)f.g.visible=!room.gone.includes(f.wall);FLOOR.map=floors[room.floor];FLOOR.bumpScale=room.floor==='check'?.0025:0;press('floors',room.floor)}
 const refresh=()=>{for(const i of items)i.g.visible=!i.gone&&(!i.set||i.set===S.set);scene.updateMatrixWorld(true);aim();reshade()};
 let first;const past=[];
 const store=()=>{$('undo').disabled=!past.length;try{localStorage.setItem(KEY,JSON.stringify({S,items:snap()}))}catch(e){}};
@@ -214,13 +250,13 @@ let before=null;for(const k of['w','h','d']){$('s-'+k).addEventListener('input',
 const swatches=(id,f)=>{for(const c of PAINT){const b=document.createElement('button');b.style.background=c;b.setAttribute('aria-label','Colour '+c);b.dataset.c=c;$(id).append(b)}const e=document.createElement('input');e.type='color';e.value='#a94e2e';e.id=id+'-any';e.setAttribute('aria-label','Any colour');$(id).append(e);e.addEventListener('change',()=>f(e.value));$(id).addEventListener('click',v=>{if(v.target.dataset.c)f(v.target.dataset.c)})};
 swatches('paint1',c=>{if(wallSel){const w=wallSel;act(()=>{room.cols[w.id]=c;decorate()})}else if(sel&&sel.def)act(()=>{sel.def.c=c;dress(sel);tint()})});
 swatches('paint2',c=>act(()=>{room.all=c;room.cols={};decorate()}));
-const tint=()=>{for(const m of Object.values(mats))if(m.isMeshStandardMaterial)m.envMapIntensity=S.light==='day'?.55:.6};
+const tint=()=>{for(const m of Object.values(mats))if(m.isMeshStandardMaterial)m.envMapIntensity=m===GLASS?1.4:1};
 group('floors',v=>act(()=>{room.floor=v;decorate()}));
 $('bt').addEventListener('click',()=>{const o=$('build').hidden;select(null);$('build').hidden=!o;if(o)tab(curTab)});$('bx').addEventListener('click',()=>{$('build').hidden=true});
 /* small pictures of every piece, drawn by the same engine the first time a tab is opened */
 const pics={},studioS=new T.Scene();studioS.background=new T.Color(0xe9d9bd).convertSRGBToLinear();{const k=new T.DirectionalLight(0xfff2dd,1.9);k.position.set(-2,4,4);studioS.add(k,new T.HemisphereLight(0xffffff,0xb59a80,.75))}
 const photoRT=new T.WebGLRenderTarget(176,176);const pc=new T.PerspectiveCamera(24,1,.01,60);
-function picture1(key){if(pics[key])return pics[key];let g;const from=key[0]==='@'&&byId[key.slice(1)];
+function picture1(key){if(pics[key])return pics[key];GIU.uMode.value=0;let g;const from=key[0]==='@'&&byId[key.slice(1)];
   if(from){g=new T.Group();const add=(o,to)=>{for(const k of o.children)if(k.isMesh){if(k.material!==BLOB)to.add(k.clone())}else if(k.userData.it){const q=new T.Group();q.position.copy(k.position);q.rotation.copy(k.rotation);q.scale.copy(k.scale);to.add(q);add(k,q)}};add(from.g,g)}
   else{const was=cur;cur=new T.Group();parts[key].build(parts[key]);g=merge(cur);cur=was;for(const k of[...g.children])if(k.material===BLOB||k.material===CEIL)g.remove(k)}
   const wallish=(from?from.kind:parts[key].kind)==='wall',b=new T.Box3().setFromObject(g),s=b.getBoundingSphere(new T.Sphere());studioS.environment=env.texture;studioS.add(g);
@@ -259,6 +295,6 @@ const ro=new ResizeObserver(size);ro.observe(canvas.parentElement);size();go('do
 let last=performance.now();
 (function loop(n){requestAnimationFrame(loop);const dt=Math.min(.05,((n||last)-last)/1000);last=n||last;if(tw)tw(n);for(const k of held)step(k,dt*(k==='in'||k==='out'?1.6:1.9));if(dirty){dirty=false;liveFrame()}else if(performance.now()-stopAt>140&&!pts.size&&!document.hidden){const now=performance.now(),quick=now-lastF<22&&!phone;better();if(quick)better()}lastF=performance.now()})();
 manager.onProgress=(u,a,b)=>{$('load').textContent=`Hanging the pictures… ${a} of ${b}`};
-manager.onLoad=()=>{lighting();$('load').hidden=true};manager.onError=()=>{$('load').hidden=true};
-window.villa={redraw,get n(){return n},PASSES,better,liveFrame,cam,W,O,go,R,area:Object.values(rooms).reduce((a,r)=>a+(r[1]-r[0])*(r[3]-r[2]),0),aim};
+manager.onLoad=()=>{ready=true;lighting();snapEye=true;$('load').hidden=true};manager.onError=()=>{$('load').hidden=true};
+window.villa={redraw,base,get n(){return n},get bakeN(){return bakeN},get CYCLE(){return CYCLE},get PASSES(){return PASSES},lighting,GIU,LM,PR,better,liveFrame,cam,W,O,go,R,area:Object.values(rooms).reduce((a,r)=>a+(r[1]-r[0])*(r[3]-r[2]),0),aim};
 }
