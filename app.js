@@ -295,6 +295,8 @@ const ro=new ResizeObserver(size);ro.observe(canvas.parentElement);size();go('do
 let last=performance.now();
 (function loop(n){requestAnimationFrame(loop);const dt=Math.min(.05,((n||last)-last)/1000);last=n||last;if(tw)tw(n);for(const k of held)step(k,dt*(k==='in'||k==='out'?1.6:1.9));if(dirty){dirty=false;liveFrame()}else if(performance.now()-stopAt>140&&!pts.size&&!document.hidden){const now=performance.now(),quick=now-lastF<22&&!phone;better();if(quick)better()}lastF=performance.now()})();
 manager.onProgress=(u,a,b)=>{$('load').textContent=`Hanging the pictures… ${a} of ${b}`};
-manager.onLoad=()=>{ready=true;lighting();snapEye=true;$('load').hidden=true};manager.onError=()=>{$('load').hidden=true};
+const open=()=>{if(ready)return;ready=true;lighting();snapEye=true;$('load').hidden=true};
+/* pictures from the browser's memory can be ready before this line runs; and one that never arrives must not keep the door shut */
+manager.onLoad=open;manager.onError=()=>setTimeout(open,1500);if(manager.done)open();setTimeout(open,15000);
 window.villa={redraw,base,get n(){return n},get bakeN(){return bakeN},get CYCLE(){return CYCLE},get PASSES(){return PASSES},lighting,GIU,LM,PR,better,liveFrame,cam,W,O,go,R,area:Object.values(rooms).reduce((a,r)=>a+(r[1]-r[0])*(r[3]-r[2]),0),aim};
 }

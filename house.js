@@ -10,7 +10,7 @@ let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,rr=(a,b)=>a+(b
 const mats={};
 const M=(h,rough=.6,metal=0,o)=>{const k=[h,rough,metal,JSON.stringify(o||0)].join();return mats[k]||(mats[k]=new T.MeshStandardMaterial({color:col(h),roughness:rough,metalness:metal,...o}))};
 const glow=h=>mats['g'+h]||(mats['g'+h]=new T.MeshBasicMaterial({color:col(h)}));
-const manager=new T.LoadingManager(),loader=new T.TextureLoader(manager);
+const manager=new T.LoadingManager(),loader=new T.TextureLoader(manager);manager.onLoad=()=>{manager.done=true};
 const photo=n=>{if(mats['p'+n])return mats['p'+n];const t=loader.load('tex/'+n+'.jpg');t.encoding=T.sRGBEncoding;t.anisotropy=8;return mats['p'+n]=new T.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:.003,roughness:.5,color:new T.Color().setScalar({tapestry:1.55,lady:1.7,easel:1.2,drummer:1.9,dark:2,angell:1.1,angelr:1.1}[n]||1.25)})};
 const draw=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=16;return t};
 const RED=M('#a94e2e',.82),OLIVE=M('#8a7636',.8),TRIM=M('#9b9681',.5),CROWN=M('#a0967a',.5),CEIL=M('#d3dde0',.95),TILEB=M('#121112',.15);
